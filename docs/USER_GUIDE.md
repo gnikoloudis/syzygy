@@ -1,10 +1,10 @@
-# HarnessForge User Guide — From Zero to Benchmarking Agent Architectures
+# Syzygy Harness User Guide — From Zero to Benchmarking Agent Architectures
 
-> **New to HarnessForge?** This guide is written for a first-time user with zero prior familiarity. Follow **Part 1** to launch the studio in under 2 minutes, then follow **Part 2** for a hands-on walkthrough of your first architecture design, deployment, evaluation, and AI-assisted upgrade.
+> **New to Syzygy Harness?** This guide is written for a first-time user with zero prior familiarity. Follow **Part 1** to launch the studio in under 2 minutes, then follow **Part 2** for a hands-on walkthrough of your first architecture design, deployment, evaluation, and AI-assisted upgrade.
 
 ---
 
-## What Is HarnessForge? (In Plain English)
+## What Is Syzygy Harness? (In Plain English)
 
 Modern AI coding tools—called **Coding Harnesses** (such as **Claude Code**, **Antigravity**, and **OpenCode**)—allow you to define custom **Subagents** (e.g., a Planner, a Coder, a QA Verifier), **Skills/Commands**, and **Hooks** (rules that block bad actions).
 
@@ -13,7 +13,7 @@ However, building these multi-agent setups by hand is hard because:
 2. You have no visual way to wire how agents hand off work to one another.
 3. You have no way to scientifically test if Architecture A (e.g., a 3-agent *Planner → Coder ↔ Verifier* loop) is actually better, faster, or cheaper than Architecture B (e.g., a single *Solo Agent*).
 
-**HarnessForge solves all three problems:**
+**Syzygy Harness solves all three problems:**
 1. **Design Visually or in YAML**: Draw your agent team on an interactive canvas (or edit a clean `.yaml` file).
 2. **Compile to Any Harness**: Automatically translates your design into native files for **Claude Code**, **Antigravity**, and **OpenCode**, plus injects a runtime guardrail script (`.harness-eval/hook_runner.py`) that enforces your workflow rules.
 3. **Execute & Benchmark in Safe Sandboxes**: Runs coding tasks inside isolated Git copies so your real files are never harmed, then grades the architecture across **4 evaluation layers** and suggests a **v2 upgrade diff**.
@@ -23,22 +23,22 @@ However, building these multi-agent setups by hand is hard because:
 ## Part 1: Step-by-Step Installation & Startup Guide
 
 ### Step 1.1: Check What Is Already Installed
-Everything required to run HarnessForge is already installed in your project folder (`d:\Python_Projects\Harness Evaluation Tool`):
+Everything required to run Syzygy Harness is already installed in your project folder (`D:\Python_Projects\Syzygy\syzygy-harness`):
 - **Backend Python Virtual Environment**: Located at `backend\.venv`
 - **Frontend Node Packages**: Located at `frontend\node_modules`
 - **Starter Blueprints & Sample Tasks**: Located in `blueprints\` and `tasks\`
 
 > **Do I need Claude Code, Antigravity, or OpenCode installed first?**
-> **No!** HarnessForge includes a built-in **Simulated Sandbox Benchmark Mode** that runs your architecture inside real Git sandboxes and runs real `pytest` verifiers even if you have not installed or logged into an external harness CLI yet. When you *do* have `claude`, `agy`, or `opencode` installed on your computer, HarnessForge automatically detects them for **Headless** and **Interactive** modes.
+> **No!** Syzygy Harness includes a built-in **Simulated Sandbox Benchmark Mode** that runs your architecture inside real Git sandboxes and runs real `pytest` verifiers even if you have not installed or logged into an external harness CLI yet. When you *do* have `claude`, `agy`, or `opencode` installed on your computer, Syzygy Harness automatically detects them for **Headless** and **Interactive** modes.
 
 ---
 
-### Step 1.2: How to Launch HarnessForge (Two Ways)
+### Step 1.2: How to Launch Syzygy Harness (Two Ways)
 
 #### Option A: One-Click Launcher (Easiest)
 Double-click `start_studio.bat` in Windows Explorer, or run it from PowerShell:
 ```powershell
-cd "d:\Python_Projects\Harness Evaluation Tool"
+cd "D:\Python_Projects\Syzygy\syzygy-harness"
 .\start_studio.bat
 ```
 This automatically opens the Backend API Server (`http://127.0.0.1:8765`), starts the Web Studio (`http://localhost:5173`), and opens your browser.
@@ -51,18 +51,18 @@ This automatically opens the Backend API Server (`http://127.0.0.1:8765`), start
 1. Open PowerShell.
 2. Copy and paste these two lines:
    ```powershell
-   cd "d:\Python_Projects\Harness Evaluation Tool\backend"
-   .\.venv\Scripts\harnessforge.exe serve
+   cd "D:\Python_Projects\Syzygy\syzygy-harness\backend"
+   .\.venv\Scripts\syzygy-harness.exe serve
    ```
 3. You will see:
-   `Starting HarnessForge API Server on http://127.0.0.1:8765`
+   `Starting Syzygy Harness API Server on http://127.0.0.1:8765`
    *(Leave this terminal window open!)*
 
 **Terminal 2 — Start the Visual Web Studio:**
 1. Open a **second** PowerShell window.
 2. Copy and paste these two lines:
    ```powershell
-   cd "d:\Python_Projects\Harness Evaluation Tool\frontend"
+   cd "D:\Python_Projects\Syzygy\syzygy-harness\frontend"
    npm run dev
    ```
 3. Open your web browser and go to:
@@ -74,12 +74,12 @@ This automatically opens the Backend API Server (`http://127.0.0.1:8765`), start
 If you ever move this folder to another machine and need to install dependencies from scratch:
 ```powershell
 # 1. Setup Backend Python Environment
-cd "d:\Python_Projects\Harness Evaluation Tool\backend"
+cd "D:\Python_Projects\Syzygy\syzygy-harness\backend"
 python -m venv .venv
 .\.venv\Scripts\pip.exe install -e ".[dev]"
 
 # 2. Setup Frontend Node Environment
-cd "d:\Python_Projects\Harness Evaluation Tool\frontend"
+cd "D:\Python_Projects\Syzygy\syzygy-harness\frontend"
 npm install
 ```
 
@@ -108,7 +108,7 @@ Follow these 6 simple steps in the Web Studio (`http://localhost:5173`) to compl
 ### Step 3: Run Your First Benchmark
 1. Look at the **top-right corner** of the top navigation bar.
 2. Select **`Target: Claude Code`** (or Antigravity / OpenCode) and click the green **`Deploy & Evaluate`** button.
-3. HarnessForge automatically switches to **Tab 3 (`3. Execute & Trace`)**, creates a fresh isolated Git sandbox in `.harness-workspaces/run-xxxxxxxx`, deploys the compiled architecture files, runs the task (`Fix Token Expiration Off-by-One & Scope Validation Bug`), and streams every telemetry event live (`SessionStart` → `SubagentStart` → `PreToolUse` → `PostToolUse` → `SubagentStop` → `SessionStop`).
+3. Syzygy Harness automatically switches to **Tab 3 (`3. Execute & Trace`)**, creates a fresh isolated Git sandbox in `.harness-workspaces/run-xxxxxxxx`, deploys the compiled architecture files, runs the task (`Fix Token Expiration Off-by-One & Scope Validation Bug`), and streams every telemetry event live (`SessionStart` → `SubagentStart` → `PreToolUse` → `PostToolUse` → `SubagentStop` → `SessionStop`).
 
 ### Step 4: Inspect the 4-Layer Evaluation Scorecard
 1. Once the run status says **`COMPLETED`**, click the blue **`View Full Evaluation`** button (or click **Tab 4: `4. Evaluation Scorecard`**).
@@ -175,14 +175,14 @@ Follow these 6 simple steps in the Web Studio (`http://localhost:5173`) to compl
 - **`Compile` Panel (`Preview Files` & `Deploy & Evaluate` Sub-Tabs)**:
   - Click **`Compile`** on the outer-right icon rail, then switch between **`Preview Files`** (inspect generated native files for **Claude Code**, **Antigravity (AGY)**, or **OpenCode**, headless invocation commands, and Antigravity's **`Skip global Antigravity MCP duplicates (reuse ~/.gemini/config)`** checkbox) and **`Deploy & Evaluate`** (**`1. Deploy & Link Docs`** & **`2. Evaluate Project`**).
   - **Field 0 — Architecture Blueprint to Deploy**: The active multi-agent blueprint being compiled and exported.
-  - **Field 1 — Target Project Workspace Folder**: Any folder on your computer (e.g., `D:\Projects\my-app`) where HarnessForge writes the native agents, skills, commands, and hooks.
+  - **Field 1 — Target Project Workspace Folder**: Any folder on your computer (e.g., `D:\Projects\my-app`) where Syzygy Harness writes the native agents, skills, commands, and hooks.
   - **Field 2 — External Reference Documentation Folder (Optional)**: A separate folder containing customer requirements, workshops, or specs that your agents need read access to without copying them into the code repo.
   - **`Preserve existing memory` (`preserve_existing_memory`) Checkbox & Deployment Receipt**:
     - Checked by default (`true`) so persistent file-backed memory stores keep accumulated project learnings across re-deployments (while session-only memory files are always refreshed).
     - Uncheck it (shows an amber reset warning) to safely purge `.harness-eval/memory/` and configured workspace file memory stores before re-seeding fresh defaults; external MCP memory backends (such as `memory-kg` or Obsidian vaults) are never wiped.
     - After clicking **`1. Deploy & Link Docs`** (or AI Advisor's **Apply Patch & Re-Deploy to Project**), the **Deployment Receipt** reports **`Memory Mode`**, **`Preserved Memory Files`**, and **`Purged Memory Files`**.
   - **Field 3 — Evaluation Benchmark Task *(Verifiers used when clicking "2. Evaluate Project")***:
-    - **What it is**: The **grading checklist / automated verifier suite** that HarnessForge runs against your Target Project Workspace Folder when you click **`2. Evaluate Project`**.
+    - **What it is**: The **grading checklist / automated verifier suite** that Syzygy Harness runs against your Target Project Workspace Folder when you click **`2. Evaluate Project`**.
     - **Why choosing the right option matters**: Every option in this dropdown defines its own **Layer 1 Deterministic Verifiers** (which account for **45%** of your total Composite Score). Always match the selected option to the work your agents actually performed in that folder.
 
     #### Detailed Guide to All 9 Built-In Benchmark Task Options
@@ -296,8 +296,8 @@ When launching a run from the left panel of Tab 3, you can choose between **3 Ex
 3. **`Interactive User Session`**:
    - Prepares the isolated Git worktree sandbox and deploys your compiled architecture.
    - Displays a copy-paste command:
-     `cd "d:\Python_Projects\Harness Evaluation Tool\.harness-workspaces\run-xxxx" && claude` (or `opencode` / `agy .`).
-   - While you chat and execute tasks interactively in your terminal/IDE, `.harness-eval/hook_runner.py` streams your subagent handoffs and tool calls live into the HarnessForge UI!
+     `cd "D:\Python_Projects\Syzygy\syzygy-harness\.harness-workspaces\run-xxxx" && claude` (or `opencode` / `agy .`).
+   - While you chat and execute tasks interactively in your terminal/IDE, `.harness-eval/hook_runner.py` streams your subagent handoffs and tool calls live into the Syzygy Harness UI!
    - When you finish working, click **`Complete & Evaluate Interactive Session`** in the UI to grade your session.
 
 ### Tab 4: 4-Layer Evaluation Scorecard
@@ -330,7 +330,7 @@ Want to evaluate an agent architecture on **your own real codebase**?
 2. Select any existing task as a template, edit the YAML in the right editor, change its `id` (e.g. `my-custom-feature`), and click **`Save Task YAML`**:
 
 ```yaml
-api_version: harnessforge/v1
+api_version: syzygy-harness/v1  # legacy 'harnessforge/v1' is also accepted
 kind: TaskSpec
 id: my-custom-feature
 name: "Add CSV Export Endpoint to My Project"
@@ -363,35 +363,35 @@ verifiers:
 ```
 
 > **Your original folder at `workspace_source` is never modified!**
-> Whenever you start a run, HarnessForge creates an isolated Git worktree or fresh copy inside `.harness-workspaces/run-<id>` and runs the agent and tests inside that sandbox.
+> Whenever you start a run, Syzygy Harness creates an isolated Git worktree or fresh copy inside `.harness-workspaces/run-<id>` and runs the agent and tests inside that sandbox.
 
 ---
 
-## Part 5: Command-Line Interface (`harnessforge` CLI) Reference
+## Part 5: Command-Line Interface (`syzygy-harness` CLI) Reference
 
-Everything you can do in the Web Studio can also be automated from PowerShell using `backend\.venv\Scripts\harnessforge.exe`:
+Everything you can do in the Web Studio can also be automated from PowerShell using `backend\.venv\Scripts\syzygy-harness.exe` (legacy `harnessforge.exe` remains available as a backward-compatible alias):
 
 | Goal | PowerShell Command |
 | :--- | :--- |
-| **List all blueprints & tasks** | `.\.venv\Scripts\harnessforge.exe list` |
-| **Preview compiled files for Claude Code** | `.\.venv\Scripts\harnessforge.exe compile planner-coder-verifier --harness claude_code` |
-| **Preview compiled files for Antigravity (skipping global MCP duplicates by default)** | `.\.venv\Scripts\harnessforge.exe compile planner-coder-verifier --harness antigravity` *(or pass `--include-global-mcp-duplicates` to include all MCPs)* |
-| **Preview compiled files for OpenCode v1 / v2** | `.\.venv\Scripts\harnessforge.exe compile planner-coder-verifier --harness opencode_v2` *(or `--harness opencode` for OpenCode v1)* |
-| **Deploy an architecture into a project folder** | `.\.venv\Scripts\harnessforge.exe compile planner-coder-verifier --harness claude_code --output "D:\MyProject"` *(preserves persistent memory by default via `--preserve-existing-memory`; pass `--no-preserve-existing-memory` to purge and re-seed)* |
-| **Import / reverse-compile a directory into a blueprint** | `.\.venv\Scripts\harnessforge.exe import-dir "D:\MyProject" --harness auto --dry-run` *(or `--harness antigravity\|claude_code\|opencode\|opencode_v2\|generic`)* |
-| **Run a benchmark & AI Advisor from terminal** | `.\.venv\Scripts\harnessforge.exe run planner-coder-verifier bugfix-auth-token --harness claude_code` |
-| **Evaluate a deployed project directory** | `.\.venv\Scripts\harnessforge.exe evaluate-dir "D:\MyProject" --task tba-focusflow-todo-app` |
-| **Start the FastMCP server** | `.\.venv\Scripts\harnessforge.exe mcp start [--transport stdio\|sse\|streamable-http] [--port 8766]` |
-| **Start the standalone `TaskOutcomeMemory` MCP server** | `.\.venv\Scripts\harnessforge.exe mcp memory-start` *(or installed script `task-outcome-mcp`)* |
-| **List built-in & host-detected MCP servers** | `.\.venv\Scripts\harnessforge.exe mcp list` |
-| **Start the Backend API server** | `.\.venv\Scripts\harnessforge.exe serve --port 8765` |
+| **List all blueprints & tasks** | `.\.venv\Scripts\syzygy-harness.exe list` |
+| **Preview compiled files for Claude Code** | `.\.venv\Scripts\syzygy-harness.exe compile planner-coder-verifier --harness claude_code` |
+| **Preview compiled files for Antigravity (skipping global MCP duplicates by default)** | `.\.venv\Scripts\syzygy-harness.exe compile planner-coder-verifier --harness antigravity` *(or pass `--include-global-mcp-duplicates` to include all MCPs)* |
+| **Preview compiled files for OpenCode v1 / v2** | `.\.venv\Scripts\syzygy-harness.exe compile planner-coder-verifier --harness opencode_v2` *(or `--harness opencode` for OpenCode v1)* |
+| **Deploy an architecture into a project folder** | `.\.venv\Scripts\syzygy-harness.exe compile planner-coder-verifier --harness claude_code --output "D:\MyProject"` *(preserves persistent memory by default via `--preserve-existing-memory`; pass `--no-preserve-existing-memory` to purge and re-seed)* |
+| **Import / reverse-compile a directory into a blueprint** | `.\.venv\Scripts\syzygy-harness.exe import-dir "D:\MyProject" --harness auto --dry-run` *(or `--harness antigravity\|claude_code\|opencode\|opencode_v2\|generic`)* |
+| **Run a benchmark & AI Advisor from terminal** | `.\.venv\Scripts\syzygy-harness.exe run planner-coder-verifier bugfix-auth-token --harness claude_code` |
+| **Evaluate a deployed project directory** | `.\.venv\Scripts\syzygy-harness.exe evaluate-dir "D:\MyProject" --task tba-focusflow-todo-app` |
+| **Start the FastMCP server** | `.\.venv\Scripts\syzygy-harness.exe mcp start [--transport stdio\|sse\|streamable-http] [--port 8766]` |
+| **Start the standalone `TaskOutcomeMemory` MCP server** | `.\.venv\Scripts\syzygy-harness.exe mcp memory-start` *(or installed script `task-outcome-mcp`)* |
+| **List built-in & host-detected MCP servers** | `.\.venv\Scripts\syzygy-harness.exe mcp list` |
+| **Start the Backend API server** | `.\.venv\Scripts\syzygy-harness.exe serve --port 8765` |
 
 ---
 
 ## Part 6: Troubleshooting & FAQ
 
 1. **"Failed to connect to backend" in the Web Studio**:
-   - Make sure the Backend API terminal is running (`.\.venv\Scripts\harnessforge.exe serve`).
+   - Make sure the Backend API terminal is running (`.\.venv\Scripts\syzygy-harness.exe serve`).
    - Check that `http://127.0.0.1:8765/api/health` opens in your browser and returns `{"status":"ok"}`.
 2. **Custom Harness CLI Binary Locations**:
    - If `claude`, `opencode`, or `agy` is installed in a non-standard directory, set its path before starting the backend:
@@ -399,7 +399,7 @@ Everything you can do in the Web Studio can also be automated from PowerShell us
      $env:CLAUDE_BINARY = "C:\path\to\claude.exe"
      $env:OPENCODE_BINARY = "C:\path\to\opencode.exe"
      $env:AGY_BINARY = "C:\path\to\agy.exe"
-     .\.venv\Scripts\harnessforge.exe serve
+     .\.venv\Scripts\syzygy-harness.exe serve
      ```
 3. **Resetting Run History**:
    - Delete `.harness-data\harnessforge.db` and `.harness-workspaces\` to clear previous runs while keeping all your `.yaml` blueprints and tasks intact.
@@ -408,11 +408,11 @@ Everything you can do in the Web Studio can also be automated from PowerShell us
 
 ## Part 7: Designing & Evaluating a Technical Business Analyst (TBA) System
 
-> **Non-Coding / Specification Delivery Mode**: When you use HarnessForge for **Technical Business Analysis (TBA)** or **Business Consulting**, your agents produce **Epics, User Stories, Mermaid Process Workflows, Data Dictionaries, and Traceability Matrices** rather than application source code. Most importantly, the **User Story** is the formal interface contract between the **Development Team** and the **Testing (QA) Team** (following the Connextra, Ron Jeffries' 3 Cs, and Bill Wake's INVEST User Story standard).
+> **Non-Coding / Specification Delivery Mode**: When you use Syzygy Harness for **Technical Business Analysis (TBA)** or **Business Consulting**, your agents produce **Epics, User Stories, Mermaid Process Workflows, Data Dictionaries, and Traceability Matrices** rather than application source code. Most importantly, the **User Story** is the formal interface contract between the **Development Team** and the **Testing (QA) Team** (following the Connextra, Ron Jeffries' 3 Cs, and Bill Wake's INVEST User Story standard).
 
 ### 7.1 Built-In Technical Business Analyst Architecture (`technical-business-analyst.yaml`)
 
-HarnessForge includes a ready-to-run **Technical Business Analyst Practice** blueprint (`blueprints/technical-business-analyst.yaml`) with 4 specialized subagents, 2 BA skills, and a blueprint-defined custom slash command (`/generate-tba-pack` targeting `root_orchestrator`, complementing the 2 universal built-in commands `/verify-setup` and `/evaluate-project`):
+Syzygy Harness includes a ready-to-run **Technical Business Analyst Practice** blueprint (`blueprints/technical-business-analyst.yaml`) with 4 specialized subagents, 2 BA skills, and a blueprint-defined custom slash command (`/generate-tba-pack` targeting `root_orchestrator`, complementing the 2 universal built-in commands `/verify-setup` and `/evaluate-project`):
 1. **`root_orchestrator` (Lead Technical Business Analyst)**: Read-only coordinator (`allow_write: false`) that enforces the 4-stage BA delivery pipeline.
 2. **`requirements_elicitor` (Requirements Discovery & Domain Analyst)**: Reads raw stakeholder transcripts (`stakeholder_interview_notes.md`) and extracts numbered Business Requirements (`BR-001`..), Personas, SLAs, and Non-Functional Requirements (`NFR-001`..).
 3. **`workflow_architect` (Process & Workflow Architect)**: Authors `WORKFLOWS_AND_DELIVERY_DOCS.md` containing Mermaid Process Flowcharts (`flowchart TD`), Sequence Diagrams (`sequenceDiagram`), Lifecycle State Diagrams (`stateDiagram-v2`), and a Data Dictionary / API Contract.
@@ -445,13 +445,13 @@ In **Tab 2 (`2. Benchmark Tasks`)**, under **Deterministic Outcome Verifiers**, 
 ### 7.4 Deploying Your Technical Business Analyst Team to OpenCode
 
 ```powershell
-cd "d:\Python_Projects\Harness Evaluation Tool\backend"
+cd "D:\Python_Projects\Syzygy\syzygy-harness\backend"
 
 # 1. Benchmark the TBA architecture on the Chargeback & Dispute Portal Stakeholder Intake task
-.\.venv\Scripts\harnessforge.exe run technical-business-analyst tba-chargeback-dispute-system --harness opencode
+.\.venv\Scripts\syzygy-harness.exe run technical-business-analyst tba-chargeback-dispute-system --harness opencode
 
 # 2. Export the compiled OpenCode TBA system into any real project directory
-.\.venv\Scripts\harnessforge.exe compile technical-business-analyst --harness opencode --output "D:\BA_Projects\My_Initiative"
+.\.venv\Scripts\syzygy-harness.exe compile technical-business-analyst --harness opencode --output "D:\BA_Projects\My_Initiative"
 ```
 
 ---
@@ -467,7 +467,7 @@ When your **OpenCode workspace** lives in one folder (e.g. `tba_opencode_workspa
      - Click **`1. Deploy & Link Docs`**.
    - In PowerShell:
      ```powershell
-     cd "d:\Python_Projects\Harness Evaluation Tool\tba_opencode_workspace"
+     cd "D:\Python_Projects\Syzygy\syzygy-harness\tba_opencode_workspace"
      opencode agent list
      opencode
      ```
@@ -476,9 +476,9 @@ When your **OpenCode workspace** lives in one folder (e.g. `tba_opencode_workspa
    - Inside OpenCode, type **`/generate-tba-pack`** (the TBA blueprint's custom slash command defined in `technical-business-analyst.yaml`'s `commands:` list and editable in **`Cmds`**, or enter your own task prompt).
    - Your OpenCode agents will read `initial_customer_requirements/`, `workshops/`, and `bor_dor_and_dod/` from the external documentation folder and generate `BOR_FOCUSFLOW.md`, `WORKFLOWS_AND_DELIVERY_DOCS.md`, and `EPICS_AND_USER_STORIES.md` inside `tba_opencode_workspace`.
 3. **Step 3 — Measure Performance & Report the 4-Layer Scorecard**:
-   - Type **`/evaluate-project`** (universal built-in command) in OpenCode, OR click **`2. Evaluate Project`** in HarnessForge Studio (or run `.\.venv\Scripts\harnessforge.exe evaluate-dir "d:\Python_Projects\Harness Evaluation Tool\tba_opencode_workspace" --task tba-focusflow-todo-app`).
+   - Type **`/evaluate-project`** (universal built-in command) in OpenCode, OR click **`2. Evaluate Project`** in Syzygy Harness Studio (or run `.\.venv\Scripts\syzygy-harness.exe evaluate-dir "D:\Python_Projects\Syzygy\syzygy-harness\tba_opencode_workspace" --task tba-focusflow-todo-app`).
    - Inspect your score across Deterministic BA Verifiers (Wikipedia 3Cs + INVEST + BDD `TC-xxx` + Mermaid Workflows), Topology Adherence, Per-Node Tokens/Latency, and Rubric Judge in **Tab 4 (`4. Evaluation Scorecard`)**.
-4. **Step 4 — Make Updates to the Architecture in HarnessForge**:
+4. **Step 4 — Make Updates to the Architecture in Syzygy Harness**:
    - Open **Tab 6 (`6. AI Advisor (v2 Diff)`)** to inspect project-specific diagnoses and the proposed `v1.1.0` YAML patch (or manually adjust prompts, skills, hooks, and per-subagent models in **Tab 1**).
 5. **Step 5 — Re-Deploy & Repeat**:
    - Click **`Apply Patch & Re-Deploy to Project`** in **Tab 6** (or **`1. Deploy & Link Docs`** in **Tab 1**) to push the upgraded agents back into `tba_opencode_workspace`, re-run in OpenCode, and compare `v1.0.0` vs. `v1.1.0` in **Tab 5 (`5. A/B Matrix`)**!
@@ -487,28 +487,28 @@ When your **OpenCode workspace** lives in one folder (e.g. `tba_opencode_workspa
 
 ## Part 9: Model Context Protocol (MCP) Server & All 21 Exposed Tools
 
-HarnessForge exposes a **FastMCP server** (`harnessforge-mcp` / `app.mcp.server`) so AI assistants inside **Claude Code**, **Antigravity**, or **OpenCode** can inspect catalogs, design custom architectures, reverse-compile directories, import multi-file skill bundles, manage MCP scopes and memory stores, deploy to workspaces, run benchmarks, evaluate deliverables, and request AI Advisor v2 diffs directly from chat.
+Syzygy Harness exposes a **FastMCP server** (`syzygy-harness-mcp`, legacy alias `harnessforge-mcp` / `app.mcp.server`) so AI assistants inside **Claude Code**, **Antigravity**, or **OpenCode** can inspect catalogs, design custom architectures, reverse-compile directories, import multi-file skill bundles, manage MCP scopes and memory stores, deploy to workspaces, run benchmarks, evaluate deliverables, and request AI Advisor v2 diffs directly from chat.
 
-> **Standalone Semantic Retry Memory (`TaskOutcomeMemory`)**: `app.mcp.memory_mcp_server` (`task-outcome-mcp` / `harnessforge mcp memory-start`) provides a standalone 3-tool stdio MCP server (`record_outcome`, `recall_outcomes`, `prepare_retry_plan`) backed by SQLite float32 embeddings and OpenAI-compatible LM Studio (`http://localhost:1234/v1`) or Ollama (`http://localhost:11434/v1/`) APIs (supporting `reasoning_content` / `reasoning` fallback, descriptive `httpx` error translation, verbatim `ToolError` surfacing under `mcp>=2.0.0`, and Windows `pytest` stderr capture safety in `app.runner.agent_loop`). See **[`docs/TASK_OUTCOME_MEMORY.md`](TASK_OUTCOME_MEMORY.md)** and the `"timeout": 240000` templates in [`docs/examples/`](examples/).
+> **Standalone Semantic Retry Memory (`TaskOutcomeMemory`)**: `app.mcp.memory_mcp_server` (`task-outcome-mcp` / `syzygy-harness mcp memory-start`) provides a standalone 3-tool stdio MCP server (`record_outcome`, `recall_outcomes`, `prepare_retry_plan`) backed by SQLite float32 embeddings and OpenAI-compatible LM Studio (`http://localhost:1234/v1`) or Ollama (`http://localhost:11434/v1/`) APIs (supporting `reasoning_content` / `reasoning` fallback, descriptive `httpx` error translation, verbatim `ToolError` surfacing under `mcp>=2.0.0`, and Windows `pytest` stderr capture safety in `app.runner.agent_loop`). See **[`docs/TASK_OUTCOME_MEMORY.md`](TASK_OUTCOME_MEMORY.md)** and the `"timeout": 240000` templates in [`docs/examples/`](examples/).
 
 ### 9.1 Copyable `mcp.json` Configuration
 
-Add the following entry to your harness's `mcp.json` (or run `.\.venv\Scripts\harnessforge.exe mcp start` / `--transport sse --port 8766` / `--transport streamable-http --port 8766`):
+Add the following entry to your harness's `mcp.json` (or run `.\.venv\Scripts\syzygy-harness.exe mcp start` / `--transport sse --port 8766` / `--transport streamable-http --port 8766`):
 
 ```json
 {
   "mcpServers": {
-    "harnessforge": {
-      "command": "d:/Python_Projects/Harness Evaluation Tool/backend/.venv/Scripts/python.exe",
+    "syzygy-harness": {
+      "command": "D:/Python_Projects/Syzygy/syzygy-harness/backend/.venv/Scripts/python.exe",
       "args": ["-m", "app.mcp.server"],
-      "cwd": "d:/Python_Projects/Harness Evaluation Tool/backend",
+      "cwd": "D:/Python_Projects/Syzygy/syzygy-harness/backend",
       "timeout": 240000
     }
   }
 }
 ```
 
-### 9.2 Complete Reference of All 21 HarnessForge MCP Tools
+### 9.2 Complete Reference of All 21 Syzygy Harness MCP Tools
 
 | Category | Tool Name | Purpose & Key Arguments |
 | :--- | :--- | :--- |
@@ -568,5 +568,5 @@ Add the following entry to your harness's `mcp.json` (or run `.\.venv\Scripts\ha
 3. **Antigravity 64-Character Qualified Tool-Name Guard (`check_antigravity_mcp_tool_name_limits`)**:
    - Antigravity registers plugin-local MCP tools as `mcp_<plugin_id>_<server_id>_<tool_name>`, which must match `^[a-zA-Z0-9_-]{1,64}$`.
    - `AntigravityAdapter.compile()` preserves IDs without silent renaming and runs `check_antigravity_mcp_tool_name_limits(arch_id, specs_to_emit)` **after** `skip_global_mcp_duplicates` filtering (skipping checks if all servers are globally deduplicated).
-   - It warns automatically when: (a) `mcp_<plugin_id>_<server_id>` contains invalid characters (such as `.`), (b) known servers (`harnessforge`, `tom`/`task-outcome-memory`, `playwright`, `memory-kg`, `code-graph`, `memory-obsidian-vault`) exceed 64 chars with their longest tool, (c) unknown/custom servers leave fewer than `24` characters for tool names, or (d) `timeout` is placed inside `env` while top-level `timeout` is `None`.
+   - It warns automatically when: (a) `mcp_<plugin_id>_<server_id>` contains invalid characters (such as `.`), (b) known servers (`syzygy-harness`/`syzygy_harness`/`harnessforge`, `tom`/`task-outcome-memory`, `playwright`, `memory-kg`, `code-graph`, `memory-obsidian-vault`) exceed 64 chars with their longest tool, (c) unknown/custom servers leave fewer than `24` characters for tool names, or (d) `timeout` is placed inside `env` while top-level `timeout` is `None`.
    - **Remediation**: Shorten the MCP server ID (e.g., `"tom"` instead of `"task-outcome-memory"`, keeping `mcp_memory-augmented-sdlc-react-python_tom_prepare_retry_plan` at 61 chars), shorten the blueprint ID, or move the MCP entry into global `~/.gemini/config/mcp_config.json` (no plugin prefix).

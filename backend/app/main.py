@@ -1,4 +1,4 @@
-"""FastAPI application entrypoint for HarnessForge."""
+"""FastAPI application entrypoint for Syzygy Harness."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(
-    title="HarnessForge — Agent Architecture Design & Harness Evaluation Studio",
+    title="Syzygy Harness — Agent Architecture Design & Harness Evaluation Studio",
     version="1.0.0",
     description=(
         "Design multi-agent architectures visually or in YAML, compile to Claude Code, Antigravity, "
@@ -71,7 +71,7 @@ app.include_router(evaluations_router)
 def health_check():
     return {
         "status": "ok",
-        "service": "harnessforge",
+        "service": "syzygy-harness",
         "supported_harnesses": ["claude_code", "antigravity", "opencode", "opencode_v2"],
     }
 

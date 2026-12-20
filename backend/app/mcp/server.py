@@ -1,8 +1,9 @@
-"""HarnessForge MCP Server.
+"""Syzygy Harness MCP Server.
 
-Exposes HarnessForge agent architecture design, compilation, deployment,
+Exposes Syzygy Harness agent architecture design, compilation, deployment,
 benchmark task authoring, evaluation, and AI Advisor capabilities via the Model Context Protocol (MCP).
-Supports dual mode: direct Python engine (default) or HTTP proxy via HARNESSFORGE_API_URL.
+Runs directly against the local Python engine (an HTTP proxy mode via planned SYZYGY_HARNESS_API_URL,
+formerly referenced as HARNESSFORGE_API_URL, is not currently wired).
 """
 
 from __future__ import annotations
@@ -92,9 +93,9 @@ from app.utils.unicode import json_loads_sanitized, sanitize_unicode_data, yaml_
 
 # Initialize MCP Server
 mcp_server = MCPServer(
-    "harnessforge",
+    "syzygy-harness",
     instructions=(
-        "HarnessForge MCP Server: Author, save, patch, delete, compile, deploy, benchmark, and evaluate "
+        "Syzygy Harness MCP Server: Author, save, patch, delete, compile, deploy, benchmark, and evaluate "
         "multi-agent architectures for Claude Code, Antigravity, and OpenCode with native MCP integration. "
         "Tools include `list_architecture_patterns` (returning the 7 canonical patterns: orchestrator-workers, "
         "gated-verification, planner-worker, artifact-only-pipeline, swarm-p2p, debate-consensus, neuro-symbolic), "
@@ -903,7 +904,7 @@ def list_mcp_catalog(workspace_dir: str = "") -> str:
 
 @mcp_server.tool()
 def list_blueprints_and_tasks() -> str:
-    """List all architecture blueprints and benchmark tasks available in HarnessForge.
+    """List all architecture blueprints and benchmark tasks available in Syzygy Harness.
 
     Returns:
         JSON string summarizing all existing blueprints and benchmark tasks.
@@ -1166,7 +1167,7 @@ def describe_and_build_system(
     memory_flows_json: Union[List[Dict[str, Any]], str] = "",
     auto_generate_memory_skills: Optional[bool] = None,
 ) -> str:
-    """Design and build a HarnessForge AgentArchitecture blueprint from a description or full custom specification.
+    """Design and build a Syzygy Harness AgentArchitecture blueprint from a description or full custom specification.
 
     Supports canonical pattern scaffolding (`orchestrator-workers`, `gated-verification`, `planner-worker`,
     `artifact-only-pipeline`, `swarm-p2p`, `debate-consensus`, `neuro-symbolic`), classic template scaffolding,
@@ -1812,7 +1813,7 @@ def describe_and_build_system(
         )
 
         raw_arch: Dict[str, Any] = {
-            "api_version": str(base_spec.get("api_version") or "harnessforge/v1"),
+            "api_version": str(base_spec.get("api_version") or "syzygy-harness/v1"),
             "kind": str(base_spec.get("kind") or "AgentArchitecture"),
             "metadata": {
                 **base_meta,
@@ -1962,7 +1963,7 @@ def save_blueprint(
     preserve_layout: bool = True,
     auto_layout: bool = True,
 ) -> str:
-    """Create or upsert a HarnessForge AgentArchitecture blueprint from YAML or structured JSON spec.
+    """Create or upsert a Syzygy Harness AgentArchitecture blueprint from YAML or structured JSON spec.
 
     Args:
         blueprint_yaml: Raw YAML string of the AgentArchitecture blueprint (mutually exclusive with blueprint_spec).
@@ -2148,7 +2149,7 @@ def validate_and_save_blueprint(
     preserve_layout: bool = True,
     auto_layout: bool = True,
 ) -> str:
-    """Validate a blueprint YAML or JSON spec against the HarnessForge schema and save it to disk.
+    """Validate a blueprint YAML or JSON spec against the Syzygy Harness schema and save it to disk.
 
     Args:
         blueprint_yaml: The raw YAML string of the AgentArchitecture blueprint.
@@ -3350,7 +3351,7 @@ def create_benchmark_task(
     ]
 
     task_spec = TaskSpec(
-        api_version="harnessforge/v1",
+        api_version="syzygy-harness/v1",
         kind="TaskSpec",
         id=clean_id,
         name=name.strip(),
@@ -3645,7 +3646,7 @@ def import_skill_directory(
 
 
 def main() -> None:
-    """CLI Entry point for the HarnessForge MCP server."""
+    """CLI Entry point for the Syzygy Harness MCP server."""
     import sys
 
     transport = "stdio"

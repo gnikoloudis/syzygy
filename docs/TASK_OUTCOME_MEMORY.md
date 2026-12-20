@@ -6,7 +6,7 @@
 
 ## Architecture Overview
 
-- **Standalone MCP Server (`MCPServer("TaskOutcomeMemory")`)**: Runs separately from HarnessForge's core 21-tool server (`app.mcp.server`), preserving strict tool/catalog isolation and zero extra runtime dependencies (`httpx`, `mcp>=2.0.0`, and Python stdlib).
+- **Standalone MCP Server (`MCPServer("TaskOutcomeMemory")`)**: Runs separately from Syzygy Harness's core 21-tool server (`app.mcp.server`), preserving strict tool/catalog isolation and zero extra runtime dependencies (`httpx`, `mcp>=2.0.0`, and Python stdlib).
 - **Strict `stderr`-only Logging**: `configure_logging()` routes logs solely to `sys.stderr` (plus an optional `TASK_OUTCOME_LOG_FILE`), sets `httpx`/`httpcore` loggers to `WARNING`, and avoids `stdout` writes so stdio JSON-RPC framing stays intact.
 - **SQLite Vector Store (`TaskOutcomeStore`)**: Thread-safe (`threading.RLock()`) storage of `task_outcomes` with `PRAGMA table_info(task_outcomes)` auto-migration (`harness`, `metadata_json`), parameterized `status`/`harness` SQL filtering, nested metadata subset matching (distinguishing `bool` vs `int`), and fast-fail `RuntimeError` guards on embedding dimension mismatches.
 - **LM Studio & Ollama HTTP Error Translation (`LMStudioClient._post_json`)**: Works against both LM Studio (`http://localhost:1234/v1`) and Ollama (`http://localhost:11434/v1/`) OpenAI-compatible endpoints. Translates `httpx.HTTPStatusError` (sanitized, whitespace-collapsed `<= 500`-char snippet with `reason_phrase` fallback via `_format_http_error_detail()`), `httpx.TimeoutException`, `httpx.RequestError`, and JSON decoding errors into descriptive `RuntimeError`s.
@@ -51,8 +51,8 @@ python -m app.mcp.memory_mcp_server
 # Installed console script entrypoint
 task-outcome-mcp
 
-# HarnessForge CLI subcommand (stdio)
-harnessforge mcp memory-start
+# Syzygy Harness CLI subcommand (stdio; legacy `harnessforge mcp memory-start` alias also supported)
+syzygy-harness mcp memory-start
 ```
 
 ---
@@ -70,8 +70,8 @@ Client timeout should exceed `LM_STUDIO_TIMEOUT_SEC` (`180.0` s) so reasoning-mo
 Antigravity qualifies plugin-local MCP tools as `mcp_<plugin>_<server>_<tool>` and validates that every qualified name matches `^[a-zA-Z0-9_-]{1,64}$`:
 
 - **Global `~/.gemini/config/mcp_config.json`** (no `<plugin>` prefix): `mcp_task-outcome-memory_prepare_retry_plan` is **42 characters**, so `"task-outcome-memory"` fits comfortably.
-- **Plugin-local `.agents/plugins/<blueprint_id>/mcp_config.json`**: Because `<blueprint_id>` is included in the prefix, long server IDs can overflow 64 chars. Use a short server ID such as `"tom"` (`mcp_memory-augmented-sdlc-react-python_tom_prepare_retry_plan` = **61 chars <= 64**), shorten the blueprint ID, or configure `"task-outcome-memory"` globally in `~/.gemini/config/mcp_config.json` (which HarnessForge automatically deduplicates when `skip_global_mcp_duplicates=True`).
-- **Automatic Compiler Guard (`check_antigravity_mcp_tool_name_limits`)**: During Antigravity compilation (after global-duplicate filtering, preserving IDs without silent renaming), HarnessForge emits `Warning:` notes if any plugin server violates `^[a-zA-Z0-9_-]+$`, exceeds 64 chars for known tools (or leaves `< 24` chars for unknown servers), or places `timeout` inside `env` when top-level `timeout` is `None`.
+- **Plugin-local `.agents/plugins/<blueprint_id>/mcp_config.json`**: Because `<blueprint_id>` is included in the prefix, long server IDs can overflow 64 chars. Use a short server ID such as `"tom"` (`mcp_memory-augmented-sdlc-react-python_tom_prepare_retry_plan` = **61 chars <= 64**), shorten the blueprint ID, or configure `"task-outcome-memory"` globally in `~/.gemini/config/mcp_config.json` (which Syzygy Harness automatically deduplicates when `skip_global_mcp_duplicates=True`).
+- **Automatic Compiler Guard (`check_antigravity_mcp_tool_name_limits`)**: During Antigravity compilation (after global-duplicate filtering, preserving IDs without silent renaming), Syzygy Harness emits `Warning:` notes if any plugin server violates `^[a-zA-Z0-9_-]+$`, exceeds 64 chars for known tools (or leaves `< 24` chars for unknown servers), or places `timeout` inside `env` when top-level `timeout` is `None`.
 
 ---
 

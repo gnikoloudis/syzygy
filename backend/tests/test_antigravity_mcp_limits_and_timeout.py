@@ -520,6 +520,50 @@ def test_repository_mcp_tool_and_preset_count_invariants():
     """Preserve exact 13 MCP_PRESETS and 21 @mcp_server.tool() definitions."""
     assert len(MCP_PRESETS) == 13
     assert len(get_mcp_presets()) == 13
+    assert mcp_server.name == "syzygy-harness"
     tools = asyncio.run(mcp_server.list_tools())
     assert len(tools) == 21
     assert ANTIGRAVITY_MAX_MCP_TOOL_NAME_LEN == 64
+
+
+# 10. Syzygy Harness rename & backward-compatibility invariants
+def test_syzygy_harness_rename_and_legacy_compatibility():
+    """Verify health service identity, MCP alias recognition, and api_version backward compatibility."""
+    from fastapi.testclient import TestClient
+
+    from app.compilers.antigravity import _known_longest_mcp_tool
+    from app.main import app as fastapi_app
+    from app.schemas.task import TaskSpec
+
+    client = TestClient(fastapi_app)
+    resp = client.get("/api/health")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "ok"
+    assert body["service"] == "syzygy-harness"
+
+    for server_id in ("syzygy-harness", "syzygy_harness", "harnessforge"):
+        assert (
+            _known_longest_mcp_tool(MCPServerSpec(id=server_id, command="npx"))
+            == "evaluate_workspace_deliverables"
+        )
+
+    default_arch = AgentArchitecture(
+        metadata=BlueprintMetadata(id="default-ver-check", name="Default Version")
+    )
+    assert default_arch.api_version == "syzygy-harness/v1"
+    assert default_arch.metadata.author == "Syzygy Harness User"
+
+    default_task = TaskSpec(id="default-task-ver", name="Default Task", prompt="Check defaults.")
+    assert default_task.api_version == "syzygy-harness/v1"
+
+    for ver in ("harnessforge/v1", "syzygy-harness/v1"):
+        bp_yaml = (
+            f"api_version: {ver}\n"
+            "kind: AgentArchitecture\n"
+            "metadata:\n"
+            "  id: compat-check\n"
+            "  name: Compat Check\n"
+        )
+        parsed = yaml_to_blueprint(bp_yaml)
+        assert parsed.api_version == ver

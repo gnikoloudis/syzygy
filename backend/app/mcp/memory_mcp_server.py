@@ -1,7 +1,7 @@
 """Standalone TaskOutcomeMemory MCP Server backed by SQLite and LM Studio.
 
 Provides semantic task-outcome recording, filtered vector recall, and LLM-synthesized
-retry planning over stdio MCP transport without modifying HarnessForge's core 21-tool server.
+retry planning over stdio MCP transport without modifying Syzygy Harness's core 21-tool server.
 """
 
 from __future__ import annotations

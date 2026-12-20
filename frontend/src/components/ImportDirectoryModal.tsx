@@ -283,7 +283,7 @@ export const ImportDirectoryModal: React.FC<Props> = ({
                   className="w-full bg-slate-950 border border-slate-700 focus:border-emerald-500 rounded-lg px-3 py-2 text-xs text-white font-mono focus:outline-none"
                 />
                 <p className="text-[11px] text-slate-500 mt-1">
-                  Accepts an absolute path or a path relative to the HarnessForge repository root.
+                  Accepts an absolute path or a path relative to the Syzygy Harness repository root.
                 </p>
               </div>
 

@@ -126,7 +126,7 @@ class BlueprintMetadata(SanitizedBaseModel):
     version: str = Field(default="1.0.0", description="Semantic version string")
     description: str = Field(default="", description="Summary of the architecture topology and goal")
     tags: List[str] = Field(default_factory=list)
-    author: str = Field(default="HarnessForge User")
+    author: str = Field(default="Syzygy Harness User")
 
     @field_validator("id")
     @classmethod
@@ -1102,7 +1102,7 @@ class VisualLayout(SanitizedBaseModel):
 class AgentArchitecture(SanitizedBaseModel):
     """Root declarative specification for an Agentic Architecture Blueprint."""
 
-    api_version: str = Field(default="harnessforge/v1")
+    api_version: str = Field(default="syzygy-harness/v1")
     kind: Literal["AgentArchitecture"] = Field(default="AgentArchitecture")
     metadata: BlueprintMetadata
     orchestrator: OrchestratorSpec = Field(default_factory=OrchestratorSpec)

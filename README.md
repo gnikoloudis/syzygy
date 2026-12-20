@@ -1,25 +1,25 @@
 <div align="center">
 
-<img src="docs/assets/banner.svg" alt="HarnessForge Multi-Harness Agent Studio" width="100%" />
+<img src="docs/assets/banner.svg" alt="Syzygy Harness Multi-Harness Agent Studio" width="100%" />
 
-<h1>HarnessForge</h1>
+<h1>Syzygy Harness</h1>
 
 <p><strong>Design multi-agent architectures visually or in YAML. Compile with dual-mode guardrails across Claude Code, Antigravity, OpenCode v1, and OpenCode v2. Benchmark, compare A/B, and evolve specs automatically.</strong></p>
 
 <p>
-  <a href="https://github.com/gnikoloudis/harnessforge/releases/tag/v1.0.0"><img src="https://img.shields.io/badge/Release-v1.0.0-38bdf8.svg?style=flat-square" alt="Release v1.0.0" /></a>
+  <a href="https://github.com/gnikoloudis/syzygy-harness/releases/tag/v1.0.0"><img src="https://img.shields.io/badge/Release-v1.0.0-38bdf8.svg?style=flat-square" alt="Release v1.0.0" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-10b981.svg?style=flat-square" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/Python-%3E%3D3.10-3776ab.svg?style=flat-square&logo=python&logoColor=white" alt="Python >=3.10" />
   <img src="https://img.shields.io/badge/FastAPI-Pydantic%20v2-009688.svg?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI + Pydantic v2" />
   <img src="https://img.shields.io/badge/React%2018-React%20Flow%2012-61dafb.svg?style=flat-square&logo=react&logoColor=black" alt="React 18 + React Flow" />
   <img src="https://img.shields.io/badge/FastMCP-21%20Tools-a855f7.svg?style=flat-square" alt="FastMCP 21 Tools" />
-  <a href="https://github.com/gnikoloudis/harnessforge/stargazers"><img src="https://img.shields.io/github/stars/gnikoloudis/harnessforge?style=flat-square&color=f59e0b" alt="GitHub Stars" /></a>
-  <a href="https://github.com/gnikoloudis/harnessforge/issues"><img src="https://img.shields.io/github/issues/gnikoloudis/harnessforge?style=flat-square&color=ef4444" alt="GitHub Issues" /></a>
-  <a href="https://github.com/gnikoloudis/harnessforge/commits/main"><img src="https://img.shields.io/github/last-commit/gnikoloudis/harnessforge?style=flat-square&color=6366f1" alt="Last Commit" /></a>
+  <a href="https://github.com/gnikoloudis/syzygy-harness/stargazers"><img src="https://img.shields.io/github/stars/gnikoloudis/syzygy-harness?style=flat-square&color=f59e0b" alt="GitHub Stars" /></a>
+  <a href="https://github.com/gnikoloudis/syzygy-harness/issues"><img src="https://img.shields.io/github/issues/gnikoloudis/syzygy-harness?style=flat-square&color=ef4444" alt="GitHub Issues" /></a>
+  <a href="https://github.com/gnikoloudis/syzygy-harness/commits/main"><img src="https://img.shields.io/github/last-commit/gnikoloudis/syzygy-harness?style=flat-square&color=6366f1" alt="Last Commit" /></a>
 </p>
 
 <p>
-  <a href="#why-harnessforge--core-capabilities">Capabilities</a> &bull;
+  <a href="#why-syzygy-harness--core-capabilities">Capabilities</a> &bull;
   <a href="#studio-visual-showcase">Visual Showcase</a> &bull;
   <a href="#multi-harness-compilation-dual-mode-enforcement--reverse-compiler">Compilers &amp; Guardrails</a> &bull;
   <a href="#5-minute-quick-start">5-Min Quick-Start</a> &bull;
@@ -40,14 +40,14 @@
 
 ---
 
-## Why HarnessForge? & Core Capabilities
+## Why Syzygy Harness? & Core Capabilities
 
 Designing production multi-agent systems by hand breaks down for three reasons:
 1. **Fragmented Harness Configs:** **Claude Code** (`CLAUDE.md`, `.claude/`), **Antigravity** (`GEMINI.md`, `.agents/plugins/`), **OpenCode v1** (`opencode`, `.opencode/{agent,command,plugin}/`), and **OpenCode v2** (`opencode_v2`, `.opencode/{agents,commands,plugins}/`) each expect different directory layouts, frontmatter, hook payloads, permissions, and MCP schemas.
 2. **Unenforced Prompt Diagrams:** Drawing an org chart in markdown does not stop a coordinator from bypassing a planner or skipping QA verification under token pressure.
 3. **Guesswork Benchmarking:** Without deterministic outcome checks, per-node telemetry, and A/B baselines, you cannot prove whether a 4-agent team outperforms a solo prompt—or which change fixed a regression.
 
-HarnessForge closes the entire loop in one local-first studio:
+Syzygy Harness closes the entire loop in one local-first studio:
 
 ```mermaid
 flowchart LR
@@ -81,7 +81,7 @@ Every directed workflow arrow (`TopologyEdge`) carries an explicit `order` (`1..
 
 ### First-Class Blueprint Memory
 
-HarnessForge models persistent and ephemeral agent memory directly inside `AgentArchitecture` YAML and on the Studio canvas:
+Syzygy Harness models persistent and ephemeral agent memory directly inside `AgentArchitecture` YAML and on the Studio canvas:
 - **3 Backends, Single-Box Embedded MCPs & 4 Memory Kinds:** Declare `file` (`.md`/`.json`), `native` (`project`/`user`/`local` harness memory), or self-contained single-box `mcp` (`MemoryStoreSpec.mcp_server` inline—supporting optional top-level `timeout` in ms—for Obsidian Vault, Obsidian REST API, Knowledge Graph, SQLite, Mem0, or custom MCP backends such as standalone [`TaskOutcomeMemory`](docs/TASK_OUTCOME_MEMORY.md) with no duplicate Purple `MCP` canvas node required) across **`semantic`**, **`episodic`**, **`working`**, and **`procedural`** memory kinds (`persistent` or `session` lifetime).
 - **Shared + Agent-Private Scoping, Memory-to-Memory Flows (`memory_flows`) & Least-Privilege `R` / `RW` Enforcement:** Share stores via `memory_stores` + `memory_access` (`read` [`R`] or `read_write` [`RW`]) or scope private stores inside an agent (`private_memory`). Connect Memory → Memory edges (`MemoryFlowSpec`: `promote`, `summarize`, `sync`, `archive`) with triggers (`on_stop_or_compact`, `on_stop`, `on_compact`, `on_demand`), optional executor assignment, and hard Stop write gates (`require_target_write_on_stop`). Optional `mcp_write_scope` enforces full-store reads alongside fail-closed subfolder-scoped writes across `.harness-eval/hook_runner.py`, OpenCode's TS plugin, and `trajectory.py`.
 - **Smart Startup-Context Preloading, `/remember` & `/recall` Skills + Compaction/Stop Flush Lifecycle:** `should_preload_memory_store()` (`preload_in_context`, mirrored in `shouldPreloadMemoryStore`) auto-preloads compact (`<= 64 KiB`) persistent non-`working` Markdown stores at startup while keeping `json`, `working`, `session`, and `> 64 KiB` file stores on-demand via `/recall` or `read` (and capping `topology_config.json` `seed_content` at `8 KiB` while keeping full seed files on disk). Automatically synthesizes `/recall` and `/remember` skills (including active Memory-to-Memory Flow instructions) when enabled, injects `SessionStart` recall reminders, surfaces active flows in `PreCompact`, and tracks `written_memory_store_ids` at runtime for `Stop` flow verification.
@@ -91,7 +91,7 @@ HarnessForge models persistent and ephemeral agent memory directly inside `Agent
 
 ### Unified Built-In & Custom Slash Commands
 
-HarnessForge manages universal built-in commands and blueprint-specific custom slash commands through a single unified pipeline (`backend/app/commands/catalog.py`):
+Syzygy Harness manages universal built-in commands and blueprint-specific custom slash commands through a single unified pipeline (`backend/app/commands/catalog.py`):
 - **2 Universal Built-In Commands + Blueprint Custom `commands:`:** Every blueprint ships with **`/verify-setup`** and **`/evaluate-project`** enabled (`default_bypass_stop_gates=True`, `default_assigned_agents=[]`). Blueprint-specific workflows like **`/generate-tba-pack`** live cleanly in the blueprint YAML's `commands:` list (e.g., `blueprints/technical-business-analyst.yaml` and `technical-business-analyst-v1_1_0.yaml` targeting `root_orchestrator` with `bypass_stop_gates: false`) rather than hardcoded compiler branches.
 - **Sparse Overrides & Compact YAML Serialization:** Customize a built-in command's `description`, `prompt`, `agent` (primary target), `assigned_agents`, `enabled` toggle, or `bypass_stop_gates` override (`None` inherits `True` for built-ins and `False` for custom commands). `resolve_effective_commands(bp)` merges defaults with overrides while `blueprint_to_yaml` compacts unchanged fields (`agent: null`, `assigned_agents: []`, `enabled: true`, `bypass_stop_gates: null`, and empty built-in description/prompt overrides).
 - **Single-Pass `{{var}}` Templating & `$ARGUMENTS` Pass-Through:** `render_command_template` interpolates 10 `{{var}}` tokens (`{{architecture_name}}`, `{{architecture_id}}`, `{{orchestrator}}`, `{{subagents}}`, `{{skills}}`, `{{commands}}`, `{{config_file}}`, `{{plugin_prefix}}`, `{{plugin_manifest_note}}`, `{{harness}}`) in a single regex pass while preserving `$ARGUMENTS`, `${ENV}`, `{env:KEY}`, JSON braces, and unknown `{{tokens}}` verbatim.
@@ -102,7 +102,7 @@ HarnessForge manages universal built-in commands and blueprint-specific custom s
 
 ## Studio Visual Showcase
 
-HarnessForge Studio ships as a 6-tab React 18 + React Flow workspace featuring **Tab 2 (`2. Benchmark Tasks`)**, a collapsible, drag-resizable right rail (**`Inspect`** | **`Roles`**, **`Memory`**, **`Cmds`**, **`Models`** | **`YAML`**, **`Compile`** with **`Preview Files`** & **`Deploy & Evaluate`** sub-tabs, plus Antigravity's **`Skip global Antigravity MCP duplicates`** toggle), the **Pattern Gallery (`+ New`)**, **Import Folder** directory reverse-compiler, and an interactive **`? Guide`** drawer (keyboard shortcut `?`).
+Syzygy Harness Studio ships as a 6-tab React 18 + React Flow workspace featuring **Tab 2 (`2. Benchmark Tasks`)**, a collapsible, drag-resizable right rail (**`Inspect`** | **`Roles`**, **`Memory`**, **`Cmds`**, **`Models`** | **`YAML`**, **`Compile`** with **`Preview Files`** & **`Deploy & Evaluate`** sub-tabs, plus Antigravity's **`Skip global Antigravity MCP duplicates`** toggle), the **Pattern Gallery (`+ New`)**, **Import Folder** directory reverse-compiler, and an interactive **`? Guide`** drawer (keyboard shortcut `?`).
 
 <table>
   <tr>
@@ -156,8 +156,8 @@ flowchart TD
 - **Native Harness Memory Targets:** Compiles `CLAUDE.md` `@import` memory references (strictly for preload-eligible shared file stores passing `should_preload_memory_store`) + subagent `memory:` frontmatter + `autoMemoryEnabled` + `SessionStart`/`PreCompact` hooks for **Claude Code**, `.agents/plugins/<id>/rules/MEMORY.md` for **Antigravity**, `opencode.json["instructions"]` (preload-eligible shared file stores only) + OpenCode V1/V2 compaction/write guards for **OpenCode**, and shared `.harness-eval/memory/` seeds with SHA-256 `memory_seed_hashes` (while keeping non-preloaded stores on-demand and stripping `seed_content` > `8 KiB` from `topology_config.json` with full seed files preserved on disk).
 - **Antigravity Global MCP Deduplication, 64-Char Tool-Name Guard & First-Class Top-Level `timeout`:** By default (`skip_global_mcp_duplicates=True`), Antigravity compilation preserves full MCP docs/frontmatter while omitting servers already declared in `~/.gemini/config/mcp_config.json` or enabled `~/.gemini/config/plugins/*` from `.agents/plugins/<id>/mcp_config.json`, emits plugin-local `.agents/plugins/<id>/.harness-eval/` hook runtime files, attributes child conversations per `conversationId`, and overlays real `PLANNER_RESPONSE` token/cost usage from transcripts. Post-deduplication, `check_antigravity_mcp_tool_name_limits()` validates emitted plugin servers without silent renaming—checking `^[a-zA-Z0-9_-]+$`, Antigravity's 64-character `mcp_<plugin>_<server>_<tool>` limit (plus a `24`-character minimum remaining tool budget for unknown/custom servers), and misplaced `env.timeout` keys. First-class top-level `MCPServerSpec.timeout` (integer ms) compiles cleanly across `.mcp.json` (Claude Code), `mcp_config.json` (Antigravity), and `opencode.json` (`opencode` & `opencode_v2`) for local and remote MCPs, compacts `timeout: None` out of `blueprint_to_yaml`, and round-trips through `frontend/src/utils/mcpJson.ts` and `directory_importer.py`.
 
-### Directory-to-Architecture Reverse-Compiler (`Import Folder` / `harnessforge import-dir`)
-Already have agents configured in an existing repository? HarnessForge includes a deterministic + heuristic reverse-compiler (`backend/app/importers/directory_importer.py`):
+### Directory-to-Architecture Reverse-Compiler (`Import Folder` / `syzygy-harness import-dir`)
+Already have agents configured in an existing repository? Syzygy Harness includes a deterministic + heuristic reverse-compiler (`backend/app/importers/directory_importer.py`):
 - **Auto-detects** Antigravity (`.agents/plugins/*`, `GEMINI.md`), Claude Code (`CLAUDE.md`, `.claude/`, `.mcp.json`), **OpenCode v1** (`.opencode/{agent,command,plugin}` / `opencode.json["agent"]`), **OpenCode v2** (`.opencode/{agents,commands,plugins}` / `opencode.json["agents","permissions","mcp.servers"]`), or generic `AGENTS.md` / `mcp.json` layouts.
 - **Lossless Round-Trip + Heuristic Memory & Command Detection:** Restores exact topology patterns, `pattern_config`, edge semantics, `commands` (overrides, `assigned_agents`, `bypass_stop_gates`), and shared/private memory configs (including `mcp_write_scope`) when `.harness-eval/topology_config.json` is present—or heuristically detects `MEMORY.md` / `CLAUDE.local.md` / `.claude/MEMORY.md`, subagent `memory:` frontmatter, `autoMemoryEnabled`, OpenCode extra `instructions`, memory MCPs (`memory-kg`, `server-memory`, `mem0`, `obsidian`, `mcpvault`), read-only MCP tool allowlists, scoped `allow_write=False` memory permissions, deduplicated `allowed_commands`, and Section 5b / `## Assigned Commands` / `# Command: /<slug>` slash commands (preserving customized/disabled built-in overrides while omitting unmodified built-ins).
 - **Automatic Secret Redaction**: Replaces literal tokens, API keys, passwords, and bearer headers in MCP `env`/`headers` with safe `${ENV_VAR}` placeholders (`--redact` enabled by default).
@@ -173,13 +173,13 @@ Already have agents configured in an existing repository? HarnessForge includes 
 - **Git** `>= 2.30`
 - *(Optional)* Any supported harness CLI for live headless/interactive runs: **`claude`** (Claude Code), **`agy`** (Antigravity), or **`opencode`** (OpenCode).
 
-> **No API key or external CLI required to start!** HarnessForge ships with a **Simulated Sandbox Benchmark** mode that executes your architecture in real Git worktree sandboxes and runs real Layer 1 deterministic verifiers offline.
+> **No API key or external CLI required to start!** Syzygy Harness ships with a **Simulated Sandbox Benchmark** mode that executes your architecture in real Git worktree sandboxes and runs real Layer 1 deterministic verifiers offline.
 
 ### 1. Clone & Install
 
 ```bash
-git clone https://github.com/gnikoloudis/harnessforge.git
-cd harnessforge
+git clone https://github.com/gnikoloudis/syzygy-harness.git
+cd syzygy-harness
 ```
 
 **Backend Setup — Windows (PowerShell):**
@@ -207,7 +207,7 @@ npm install
 cd ..
 ```
 
-### 2. Launch HarnessForge Studio
+### 2. Launch Syzygy Harness Studio
 
 - **Option A — Windows One-Click Launcher:** Double-click **[`start_studio.bat`](start_studio.bat)** (or run `.\start_studio.bat`). It launches the FastAPI backend on `http://127.0.0.1:8765`, the React Flow studio on `http://localhost:5173`, and opens your browser.
 - **Option B — Manual Two-Terminal Launch (Cross-Platform):**
@@ -215,9 +215,9 @@ cd ..
 ```bash
 # Terminal 1 — FastAPI Backend (http://127.0.0.1:8765)
 cd backend
-# Windows: .\.venv\Scripts\harnessforge.exe serve
-# macOS/Linux: ./.venv/bin/harnessforge serve
-harnessforge serve
+# Windows: .\.venv\Scripts\syzygy-harness.exe serve
+# macOS/Linux: ./.venv/bin/syzygy-harness serve
+syzygy-harness serve
 
 # Terminal 2 — React Flow Web Studio (http://localhost:5173)
 cd frontend
@@ -234,18 +234,18 @@ npm run dev
 
 ## Dual-Track External Project Workspace Deploy & Evaluate
 
-You can deploy any blueprint directly into an external project directory, link an external documentation folder without copying files into your repo, and evaluate the real deliverables back inside HarnessForge.
+You can deploy any blueprint directly into an external project directory, link an external documentation folder without copying files into your repo, and evaluate the real deliverables back inside Syzygy Harness.
 
 ### Track A — Software Engineering (SDLC + MCP)
-1. In **Tab 1 → `Compile` → `Deploy & Evaluate`**, pick **`Claude Code`**, **`Antigravity (AGY)`**, **`OpenCode v1`** (`opencode`), or **`OpenCode v2`** (`opencode_v2`) and deploy **`planner-coder-verifier`** (or **`security-bugfix-triage`** with `code-graph` MCP) to your target repo folder via **`1. Deploy & Link Docs`** (or `harnessforge compile <id> --harness <harness> --output /path/to/repo`, adding `--no-preserve-existing-memory` when a clean workspace memory reset is needed).
+1. In **Tab 1 → `Compile` → `Deploy & Evaluate`**, pick **`Claude Code`**, **`Antigravity (AGY)`**, **`OpenCode v1`** (`opencode`), or **`OpenCode v2`** (`opencode_v2`) and deploy **`planner-coder-verifier`** (or **`security-bugfix-triage`** with `code-graph` MCP) to your target repo folder via **`1. Deploy & Link Docs`** (or `syzygy-harness compile <id> --harness <harness> --output /path/to/repo`, adding `--no-preserve-existing-memory` when a clean workspace memory reset is needed).
 2. Inside the target workspace, verify installation with the universal built-in **`/verify-setup`** command (Claude Code / OpenCode) or *"Run the `verify-setup` skill"* (Antigravity), run your engineering prompt (or any custom slash command configured in **`Cmds`**), and wrap up with built-in **`/evaluate-project`** if desired.
-3. Click **`2. Evaluate Project`** in Studio (or run `harnessforge evaluate-dir /path/to/repo`) to ingest `.harness-eval/telemetry.jsonl`, auto-synthesize or run task verifiers (`pytest_pass`, `command_exit_code`, `git_diff_*`), and generate AI Advisor diagnoses.
+3. Click **`2. Evaluate Project`** in Studio (or run `syzygy-harness evaluate-dir /path/to/repo`) to ingest `.harness-eval/telemetry.jsonl`, auto-synthesize or run task verifiers (`pytest_pass`, `command_exit_code`, `git_diff_*`), and generate AI Advisor diagnoses.
 
 ### Track B — No-Code Business Analysis & Consulting (Zero Python Required in Target Folder)
 1. In **Tab 1 → `Compile` → `Deploy & Evaluate`**, select **`technical-business-analyst`** (or **`business-consulting-firm`**).
 2. Set **Target Project Workspace Folder** (e.g., `/path/to/ba-workspace`), **External Reference Documentation Folder** (e.g., `test_application_docs/` containing `initial_customer_requirements/`, `workshops/`, and `bor_dor_and_dod/`), and **Evaluation Benchmark Task** (`tba-focusflow-todo-app` or `consulting-saas-turnaround`).
 3. Click **`1. Deploy & Link Docs`**, then run the universal built-in **`/verify-setup`** command and `technical-business-analyst`'s blueprint-defined custom **`/generate-tba-pack`** command inside your harness (or *"Run the `verify-setup` / `generate-tba-pack` skill"* in Antigravity) to author `BOR_FOCUSFLOW.md`, `WORKFLOWS_AND_DELIVERY_DOCS.md`, and `EPICS_AND_USER_STORIES.md`, followed by built-in **`/evaluate-project`**.
-4. Click **`2. Evaluate Project`** (or `harnessforge evaluate-dir /path/to/ba-workspace --task tba-focusflow-todo-app`) to score **Connextra / Ron Jeffries' 3 Cs / Bill Wake's INVEST / BDD (`Given/When/Then`)**, **Mermaid diagram validity**, and **Markdown section & RTM coverage**—no Python installation needed in the target BA folder.
+4. Click **`2. Evaluate Project`** (or `syzygy-harness evaluate-dir /path/to/ba-workspace --task tba-focusflow-todo-app`) to score **Connextra / Ron Jeffries' 3 Cs / Bill Wake's INVEST / BDD (`Given/When/Then`)**, **Mermaid diagram validity**, and **Markdown section & RTM coverage**—no Python installation needed in the target BA folder.
 
 ---
 
@@ -322,21 +322,21 @@ Starter sandboxes live in `tasks/sample_repos/` (`auth_service`, `client_saas_me
 </details>
 
 <details>
-<summary><strong>3. CLI Reference (<code>harnessforge</code>)</strong></summary>
+<summary><strong>3. CLI Reference (<code>syzygy-harness</code>)</strong></summary>
 
-Run via `harnessforge` (with `backend/.venv` activated) or `backend/.venv/Scripts/harnessforge.exe` (Windows) / `backend/.venv/bin/harnessforge` (macOS/Linux):
+Run via `syzygy-harness` (with `backend/.venv` activated) or `backend/.venv/Scripts/syzygy-harness.exe` (Windows) / `backend/.venv/bin/syzygy-harness` (macOS/Linux). Legacy `harnessforge` and `harnessforge-mcp` aliases remain installed for backward compatibility:
 
 | Command | Purpose & Flags |
 | :--- | :--- |
-| `harnessforge serve [--host 127.0.0.1] [--port 8765] [--reload]` | Start the FastAPI backend server and initialize SQLite storage |
-| `harnessforge list` | Print Rich tables of all blueprints (`blueprints/*.yaml`) and benchmark tasks (`tasks/*.yaml`) |
-| `harnessforge compile <arch_id> [--harness claude_code\|antigravity\|opencode\|opencode_v2] [--output DIR] [--skip-global-mcp-duplicates/--include-global-mcp-duplicates] [--preserve-existing-memory/--no-preserve-existing-memory]` | Compile native harness files and optionally deploy directly into `DIR` (omitting global Antigravity MCP duplicates and preserving persistent memory files by default; pass `--no-preserve-existing-memory` to purge and re-seed) |
-| `harnessforge import-dir <dir> [--harness auto\|antigravity\|claude_code\|opencode\|opencode_v2\|generic] [--plugin ID] [--id SLUG] [--name TITLE] [--dry-run] [--overwrite] [--redact/--no-redact] [--link-skills/--no-link-skills]` | Reverse-compile an existing directory into a validated blueprint YAML with secret redaction and portable skill embedding |
-| `harnessforge run <arch_id> <task_id> [--harness ...] [--mode simulated_benchmark\|headless\|interactive] [--advisor/--no-advisor]` | Execute a benchmark in an isolated Git sandbox, score across 4 layers, and print AI Advisor v2 diff summary |
-| `harnessforge evaluate-dir <project_dir> [--task TASK_ID]` | Evaluate a deployed project directory using `.harness-eval/` telemetry & deliverables + AI Advisor |
-| `harnessforge mcp start [--transport stdio\|sse\|streamable-http] [--port 8766]` | Start the FastMCP server (`stdio` default, `sse`, or `streamable-http`) |
-| `harnessforge mcp memory-start` *(or `task-outcome-mcp`)* | Start the standalone 3-tool `TaskOutcomeMemory` stdio MCP server (`app.mcp.memory_mcp_server`) |
-| `harnessforge mcp list` | Display all built-in MCP presets and host-detected MCP servers |
+| `syzygy-harness serve [--host 127.0.0.1] [--port 8765] [--reload]` | Start the FastAPI backend server and initialize SQLite storage |
+| `syzygy-harness list` | Print Rich tables of all blueprints (`blueprints/*.yaml`) and benchmark tasks (`tasks/*.yaml`) |
+| `syzygy-harness compile <arch_id> [--harness claude_code\|antigravity\|opencode\|opencode_v2] [--output DIR] [--skip-global-mcp-duplicates/--include-global-mcp-duplicates] [--preserve-existing-memory/--no-preserve-existing-memory]` | Compile native harness files and optionally deploy directly into `DIR` (omitting global Antigravity MCP duplicates and preserving persistent memory files by default; pass `--no-preserve-existing-memory` to purge and re-seed) |
+| `syzygy-harness import-dir <dir> [--harness auto\|antigravity\|claude_code\|opencode\|opencode_v2\|generic] [--plugin ID] [--id SLUG] [--name TITLE] [--dry-run] [--overwrite] [--redact/--no-redact] [--link-skills/--no-link-skills]` | Reverse-compile an existing directory into a validated blueprint YAML with secret redaction and portable skill embedding |
+| `syzygy-harness run <arch_id> <task_id> [--harness ...] [--mode simulated_benchmark\|headless\|interactive] [--advisor/--no-advisor]` | Execute a benchmark in an isolated Git sandbox, score across 4 layers, and print AI Advisor v2 diff summary |
+| `syzygy-harness evaluate-dir <project_dir> [--task TASK_ID]` | Evaluate a deployed project directory using `.harness-eval/` telemetry & deliverables + AI Advisor |
+| `syzygy-harness mcp start [--transport stdio\|sse\|streamable-http] [--port 8766]` | Start the FastMCP server (`stdio` default, `sse`, or `streamable-http`) |
+| `syzygy-harness mcp memory-start` *(or `task-outcome-mcp`)* | Start the standalone 3-tool `TaskOutcomeMemory` stdio MCP server (`app.mcp.memory_mcp_server`) |
+| `syzygy-harness mcp list` | Display all built-in MCP presets and host-detected MCP servers |
 
 </details>
 
@@ -371,15 +371,15 @@ Run via `harnessforge` (with `backend/.venv` activated) or `backend/.venv/Script
 `sqlite` &bull; `yahoofinance` &bull; `code-graph` (`npx -y @sdsrs/code-graph@latest serve`) &bull; `stitch` &bull; `postgres` &bull; `github` &bull; `playwright` (`npx -y @playwright/mcp@latest --headless`) &bull; `filesystem` &bull; `memory-kg` &bull; `memory-sqlite` &bull; `memory-mem0` &bull; `memory-obsidian-vault` (`npx -y @bitbonsai/mcpvault@latest ${OBSIDIAN_VAULT_PATH}`) &bull; `memory-obsidian-rest` (`uvx mcp-obsidian`) *(plus automatic host detection from workspace `mcp.json`, `.agent/mcp.json`, `.agents/mcp.json`, `opencode.json`, `~/.codegraphcontext/mcp.json`, and global Antigravity `~/.gemini/config/mcp_config.json` + enabled `~/.gemini/config/plugins/*/{mcp_config.json,.mcp.json}`)*.
 
 #### Cross-Platform `mcp.json` Configuration
-Replace `/path/to/harnessforge` with your local clone path (on Windows, use `C:/path/to/harnessforge/backend/.venv/Scripts/python.exe` with forward slashes). Optional top-level `"timeout"` (integer ms, e.g., `240000` for slow local LLM MCP servers) is supported natively on every server entry; for the standalone 3-tool retry-memory server (`app.mcp.memory_mcp_server`), see [`docs/TASK_OUTCOME_MEMORY.md`](docs/TASK_OUTCOME_MEMORY.md):
+Replace `/path/to/syzygy-harness` with your local clone path (on Windows, use `C:/path/to/syzygy-harness/backend/.venv/Scripts/python.exe` with forward slashes). Optional top-level `"timeout"` (integer ms, e.g., `240000` for slow local LLM MCP servers) is supported natively on every server entry; for the standalone 3-tool retry-memory server (`app.mcp.memory_mcp_server`), see [`docs/TASK_OUTCOME_MEMORY.md`](docs/TASK_OUTCOME_MEMORY.md):
 
 ```json
 {
   "mcpServers": {
-    "harnessforge": {
-      "command": "/path/to/harnessforge/backend/.venv/bin/python",
+    "syzygy-harness": {
+      "command": "/path/to/syzygy-harness/backend/.venv/bin/python",
       "args": ["-m", "app.mcp.server"],
-      "cwd": "/path/to/harnessforge/backend",
+      "cwd": "/path/to/syzygy-harness/backend",
       "timeout": 240000
     }
   }
@@ -454,7 +454,7 @@ npm run build
 
 - **"Failed to connect to backend" in Web Studio:** Confirm the FastAPI server is running and `http://127.0.0.1:8765/api/health` returns `{"status": "ok"}`.
 - **No Claude/Antigravity/OpenCode CLI installed or no API key?** Select **`Simulated Sandbox Benchmark`** in Tab 3—runs still execute inside real Git worktrees with real Layer 1 deterministic checks and the offline `analytic_rubric_engine` judge.
-- **`Start Execution Run` is locked / 409 Conflict:** HarnessForge enforces a single-flight execution lock so overlapping sandboxes cannot corrupt telemetry. Wait for the active run to finish, click **`Stop & Evaluate Now`**, or click **`Clear Stale`** (`DELETE /api/runs/stale`) in Tab 3.
+- **`Start Execution Run` is locked / 409 Conflict:** Syzygy Harness enforces a single-flight execution lock so overlapping sandboxes cannot corrupt telemetry. Wait for the active run to finish, click **`Stop & Evaluate Now`**, or click **`Clear Stale`** (`DELETE /api/runs/stale`) in Tab 3.
 - **Resetting local run history & sandboxes:** Delete `.harness-data/harnessforge.db` and `.harness-workspaces/` to clear historical runs while keeping all `blueprints/*.yaml` and `tasks/*.yaml` untouched.
 
 ---
@@ -484,7 +484,7 @@ npm run build
 │   │   ├── patterns/       # 7 canonical + 6 legacy pattern registry & scaffolder
 │   │   ├── runner/         # Isolated Git sandbox runner, transcript parsers & agent_loop.py (MCP retry loop)
 │   │   ├── schemas/        # Pydantic v2 models (blueprint, task, evaluation)
-│   │   ├── cli.py          # Typer CLI entrypoint (`harnessforge`)
+│   │   ├── cli.py          # Typer CLI entrypoint (`syzygy-harness`, legacy `harnessforge`)
 │   │   ├── config.py       # AppUserConfig, token pricing, JudgeProviderConfig & binary overrides
 │   │   └── main.py         # FastAPI app & /api/health, /api/config routes
 │   ├── tests/              # End-to-end pytest suites
