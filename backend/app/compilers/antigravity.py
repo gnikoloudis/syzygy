@@ -254,8 +254,8 @@ class AntigravityAdapter(HarnessAdapter):
         plugin_manifest = {
             "name": arch_id,
             "version": blueprint.metadata.version or "1.0.0",
-            "description": blueprint.metadata.description or f"HarnessForge agentic system plugin for {blueprint.metadata.name}",
-            "author": "HarnessForge",
+            "description": blueprint.metadata.description or f"Syzygy-harness agentic system plugin for {blueprint.metadata.name}",
+            "author": "Syzygy",
         }
         files.append(
             CompiledFile(
