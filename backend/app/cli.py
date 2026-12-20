@@ -1,4 +1,4 @@
-"""Typer CLI for HarnessForge (`harnessforge serve | list | compile | import-dir | run | evaluate-dir`)."""
+"""Typer CLI for Syzygy Harness (`syzygy-harness serve | list | compile | import-dir | run | evaluate-dir`)."""
 
 from __future__ import annotations
 
@@ -25,8 +25,8 @@ from app.schemas.blueprint import HarnessType
 from app.schemas.evaluation import RunMode
 
 app = typer.Typer(
-    name="harnessforge",
-    help="HarnessForge — Multi-Harness Agent Architecture Design & Evaluation CLI (Claude Code, Antigravity, OpenCode)",
+    name="syzygy-harness",
+    help="Syzygy Harness — Multi-Harness Agent Architecture Design & Evaluation CLI (Claude Code, Antigravity, OpenCode)",
 )
 console = Console()
 
@@ -37,9 +37,9 @@ def cmd_serve(
     port: int = typer.Option(settings.port, "--port", "-p", help="Port for backend API server"),
     reload: bool = typer.Option(False, "--reload", help="Enable auto-reload for development"),
 ) -> None:
-    """Start the HarnessForge FastAPI backend server."""
+    """Start the Syzygy Harness FastAPI backend server."""
     init_db()
-    console.print(f"[bold cyan]Starting HarnessForge API Server on http://{host}:{port}[/bold cyan]")
+    console.print(f"[bold cyan]Starting Syzygy Harness API Server on http://{host}:{port}[/bold cyan]")
     uvicorn.run("app.main:app", host=host, port=port, reload=reload)
 
 
@@ -185,7 +185,7 @@ def cmd_import_dir(
         help="Link multi-file skill bundles via SkillSpec.source_dir",
     ),
 ) -> None:
-    """Reverse-compile an existing project directory into a HarnessForge architecture blueprint."""
+    """Reverse-compile an existing project directory into a Syzygy Harness architecture blueprint."""
     init_db()
     try:
         res = import_architecture_from_directory(
@@ -339,12 +339,12 @@ def cmd_mcp_start(
     transport: str = typer.Option("stdio", "--transport", "-t", help="stdio | sse | streamable-http"),
     port: int = typer.Option(8766, "--port", "-p", help="Port for HTTP/SSE server"),
 ) -> None:
-    """Start the HarnessForge MCP server."""
+    """Start the Syzygy Harness MCP server."""
     from app.mcp.server import mcp_server
 
     init_db()
     if transport != "stdio":
-        console.print(f"[bold cyan]Starting HarnessForge MCP Server ({transport}) on port {port}...[/bold cyan]")
+        console.print(f"[bold cyan]Starting Syzygy Harness MCP Server ({transport}) on port {port}...[/bold cyan]")
         mcp_server.run(transport=transport, port=port)  # type: ignore[arg-type]
     else:
         mcp_server.run(transport="stdio")

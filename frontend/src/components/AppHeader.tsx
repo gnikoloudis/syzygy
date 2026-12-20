@@ -81,13 +81,13 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         {/* Left Brand Cluster */}
         <div
           className="flex items-center gap-2.5 min-w-0 shrink-0"
-          title="HarnessForge — Design, Deploy & Benchmark Agentic Architectures for Claude Code, Antigravity & OpenCode"
+          title="Syzygy Harness — Design, Deploy & Benchmark Agentic Architectures for Claude Code, Antigravity & OpenCode"
         >
           <div className="h-7 w-7 rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-500 flex items-center justify-center shadow-sm shadow-indigo-500/20 shrink-0">
             <Cpu className="w-4 h-4 text-white" />
           </div>
           <span className="font-bold text-[15px] leading-none tracking-tight text-white whitespace-nowrap shrink-0">
-            HarnessForge
+            Syzygy Harness
           </span>
           <span className="hidden sm:inline-flex items-center text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 whitespace-nowrap shrink-0 leading-none">
             Multi-Harness Studio

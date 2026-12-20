@@ -1,4 +1,4 @@
-# HarnessForge — Non-Technical User Manual
+# Syzygy Harness — Non-Technical User Manual
 
 > **Who this guide is for:** Business Analysts, Product Managers, Management Consultants, and Team Leads who want to **design, test, and improve AI agent teams visually** — without writing code or editing configuration files.
 >
@@ -8,7 +8,7 @@
 
 ## Table of Contents
 1. [The 30-Second Mental Model: Your AI Team = A Consulting Firm](#1-the-30-second-mental-model-your-ai-team--a-consulting-firm)
-2. [Opening HarnessForge Studio](#2-opening-harnessforge-studio)
+2. [Opening Syzygy Harness Studio](#2-opening-syzygy-harness-studio)
 3. [Tab 1 — Architecture Studio (Design Your AI Team)](#3-tab-1--architecture-studio-design-your-ai-team)
 4. [Tab 2 — Benchmark Tasks (Define the Assignment & Grading Checklist)](#4-tab-2--benchmark-tasks-define-the-assignment--grading-checklist)
 5. [Tab 3 — Execute & Trace (Run a Test & Watch Your Team Work)](#5-tab-3--execute--trace-run-a-test--watch-your-team-work)
@@ -25,9 +25,9 @@
 
 ## 1. The 30-Second Mental Model: Your AI Team = A Consulting Firm
 
-Instead of giving one giant prompt to a single AI chatbot and hoping for the best, **HarnessForge** lets you design a **team of AI specialists** with clear roles, checklists, and quality gates — just like organizing a real project team.
+Instead of giving one giant prompt to a single AI chatbot and hoping for the best, **Syzygy Harness** lets you design a **team of AI specialists** with clear roles, checklists, and quality gates — just like organizing a real project team.
 
-| HarnessForge Term | Real-World Analogy | What It Does |
+| Syzygy Harness Term | Real-World Analogy | What It Does |
 | :--- | :--- | :--- |
 | **Blueprint** | Your Team Org Chart & SOP | The saved design of your entire AI team, its workflow, and its rules. |
 | **Root Orchestrator** | Engagement Manager / Project Lead | Receives the goal, delegates work to specialists in order, and reviews results. |
@@ -55,9 +55,9 @@ flowchart LR
 
 ---
 
-## 2. Opening HarnessForge Studio
+## 2. Opening Syzygy Harness Studio
 
-1. On Windows, double-click **`start_studio.bat`** in the HarnessForge folder (or ask your IT/setup contact to start the Studio for you).
+1. On Windows, double-click **`start_studio.bat`** in the Syzygy Harness folder (or ask your IT/setup contact to start the Studio for you).
 2. Open your web browser and go to **`http://localhost:5173`**.
 
 ### Top Navigation Bar
@@ -135,7 +135,7 @@ To connect two cards, **drag from the small dot at the bottom of one card to the
      - Set the retry limit (**`≤1x`**, **`≤3x`**, etc.) so a QA critic can send work back for revision up to 3 times.
      - Edit the trigger description in plain English (e.g., *"If VERDICT == FAIL, return to User Story Author"*).
 2. **Agent ↔ Skill = Skill Assignment** (Dashed green arrows):
-   - Drag between any Agent/Subagent and any Skill (in **either** direction — HarnessForge automatically points it cleanly from Agent → Skill!).
+   - Drag between any Agent/Subagent and any Skill (in **either** direction — Syzygy Harness automatically points it cleanly from Agent → Skill!).
    - In the **Inspector → Skill Assignments** section, all assigned skills are **grouped and sorted alphabetically by `@agent_id`** so you can see at a glance which playbooks each specialist uses.
 3. **Hook → Agent = Guardrail Binding** (Dashed amber arrows):
    - Drag from a Guardrail Hook to an Agent to enforce that rule on that agent (or select `All Agents (*)` in the Hook Inspector).
@@ -200,8 +200,8 @@ Before you click **`Start Execution Run`**, look at the **Pre-Flight Checks** bo
 - **Red X (`Fail`)**: Must be fixed before running (for example, missing input folder or another evaluation already running). Click **`Re-check`** after fixing.
 
 ### 5.3 Blocking Execution & Live Monitoring
-- **One evaluation at a time**: When you click **`Start Execution Run`**, HarnessForge locks the launch controls and displays an amber **`Blocking Evaluation In Progress`** banner. This prevents accidental double-clicks or overlapping runs from corrupting results.
-- Want to end a long-running test early? Click **`Stop & Evaluate Now`** — HarnessForge stops the run and grades whatever deliverables have been produced so far.
+- **One evaluation at a time**: When you click **`Start Execution Run`**, Syzygy Harness locks the launch controls and displays an amber **`Blocking Evaluation In Progress`** banner. This prevents accidental double-clicks or overlapping runs from corrupting results.
+- Want to end a long-running test early? Click **`Stop & Evaluate Now`** — Syzygy Harness stops the run and grades whatever deliverables have been produced so far.
 - Watch the live feed on the right in two views:
   - **Structured Timeline**: Clean step-by-step cards showing which `@agent` acted, what tool it used, time taken, and token cost.
   - **Plain-Text Log (`execution.log`)**: A readable transcript you can copy with one click (**`Copy Log for Feedback`**).
@@ -340,7 +340,7 @@ Open a terminal inside your deployed project folder and launch `claude`.
   ```text
   Use the github MCP server to list open feature issues and have requirements_elicitor map them into BR-xxx requirements.
   ```
-- **Finish & prepare for HarnessForge Scorecard:**
+- **Finish & prepare for Syzygy Harness Scorecard:**
   ```text
   /evaluate-project
   ```
@@ -386,7 +386,7 @@ Open your deployed project folder in **Antigravity IDE** (or run `agy` in that f
   ```text
   Using the stitch MCP server, inspect the current UI screens and have workflow_architect document the user interaction sequence in WORKFLOWS_AND_DELIVERY_DOCS.md.
   ```
-- **Finish & prepare for HarnessForge Scorecard:**
+- **Finish & prepare for Syzygy Harness Scorecard:**
   ```text
   Run the evaluate-project skill.
   ```
@@ -413,7 +413,7 @@ Open your deployed project folder in **Antigravity IDE** (or run `agy` in that f
 
 ### 10.5 OpenCode v1 & v2 (`opencode` / `opencode_v2`) Prompt Playbook
 
-Deploy **OpenCode v2** (recommended for newer OpenCode versions) or **OpenCode v1** (for legacy `.opencode/agent` layouts), open a terminal inside your deployed project folder, and launch `opencode`. Press **`Tab`** anytime to switch between the primary orchestrator and individual agents, or mention them with **`@<agent_id>`**. Note that if you deploy to a fresh folder that is not yet a Git repository or has no Python test files yet, `/verify-setup` separates **Configuration Integrity** (passes when HarnessForge files are valid) from **Workspace Environment Preconditions** (`WARN` until `git init` and tests exist before calling `@verifier`).
+Deploy **OpenCode v2** (recommended for newer OpenCode versions) or **OpenCode v1** (for legacy `.opencode/agent` layouts), open a terminal inside your deployed project folder, and launch `opencode`. Press **`Tab`** anytime to switch between the primary orchestrator and individual agents, or mention them with **`@<agent_id>`**. Note that if you deploy to a fresh folder that is not yet a Git repository or has no Python test files yet, `/verify-setup` separates **Configuration Integrity** (passes when Syzygy Harness files are valid) from **Workspace Environment Preconditions** (`WARN` until `git init` and tests exist before calling `@verifier`).
 
 #### Business Analysis (TBA) Team Prompts
 - **Check setup *(universal built-in)*:**
@@ -432,7 +432,7 @@ Deploy **OpenCode v2** (recommended for newer OpenCode versions) or **OpenCode v
   ```text
   @requirements_elicitor Use the postgres MCP server to inspect the existing database schema and list any data constraints that should be captured as BR-xxx rules.
   ```
-- **Finish & prepare for HarnessForge Scorecard:**
+- **Finish & prepare for Syzygy Harness Scorecard:**
   ```text
   /evaluate-project
   ```
@@ -458,13 +458,13 @@ Deploy **OpenCode v2** (recommended for newer OpenCode versions) or **OpenCode v
   /<your-custom-command>
   ```
 
-> **Pro Tip:** After finishing any session in Claude Code, Antigravity, or OpenCode, return to **HarnessForge Studio → Tab 1 → `Compile` → `Deploy & Evaluate` → `2. Evaluate Project`** to automatically grade the outputs and compare harnesses in **Tab 5 (`A/B Matrix`)**.
+> **Pro Tip:** After finishing any session in Claude Code, Antigravity, or OpenCode, return to **Syzygy Harness Studio → Tab 1 → `Compile` → `Deploy & Evaluate` → `2. Evaluate Project`** to automatically grade the outputs and compare harnesses in **Tab 5 (`A/B Matrix`)**.
 
 ---
 
 ## 11. Working with IT (Optional Enterprise Setup)
 
-You can design, simulate, and grade architectures completely on your own. When you are ready to connect HarnessForge to company infrastructure or run on a live project folder, share these 4 touchpoints with your IT or Engineering partner:
+You can design, simulate, and grade architectures completely on your own. When you are ready to connect Syzygy Harness to company infrastructure or run on a live project folder, share these 4 touchpoints with your IT or Engineering partner:
 
 > **Box for IT / Engineering Support**
 > 1. **Enterprise LLM Gateway (Company AI Models)**: In **Tab 1 → `Models` on the right rail** (with **OpenCode** selected), IT can register an internal OpenAI-compatible gateway URL, API key environment variable name, custom headers, and approved model IDs. Once saved, those models appear in every specialist's Model dropdown.
@@ -478,8 +478,8 @@ You can design, simulate, and grade architectures completely on your own. When y
 >    - **Evaluation Benchmark Task**,
 >    - **`Preserve existing memory`** (checked by default to keep team learnings across updates; uncheck to erase `.harness-eval/memory/` and workspace file memory stores and reset to a clean slate),
 >    *(when targeting **Antigravity (AGY)**, **`Skip global Antigravity MCP duplicates (reuse ~/.gemini/config)`** is enabled by default so globally installed Antigravity MCPs are reused cleanly)*,
->    then click **`1. Deploy & Link Docs`**. After running your AI harness on that folder, return to HarnessForge and click **`2. Evaluate Project`** to score the real deliverables.
-> 4. **Optional — Driving HarnessForge Directly from Chat (21 Built-In MCP Tools)**: IT can also connect HarnessForge itself as an MCP server (`mcp.json` pointing to `app.mcp.server`). That gives your AI assistant **21 plain-English tools** to browse the MCP catalog & 7 patterns (`list_mcp_catalog`, `list_architecture_patterns`, `list_blueprints_and_tasks`, `inspect_blueprint`), build, import from an existing project folder, import multi-file skill bundles, or update blueprints (`describe_and_build_system`, `save_blueprint`, `update_blueprint`, `delete_blueprint`, `validate_and_save_blueprint`, `import_blueprint_from_directory`, `import_skill_directory`), manage private/shared MCP wiring (`upsert_blueprint_mcp_server`, `convert_blueprint_mcp_scope`, `remove_blueprint_mcp_server`), configure shared/private memory stores (`upsert_blueprint_memory`, `remove_blueprint_memory`), deploy (`compile_and_deploy_system`), create/run benchmarks (`create_benchmark_task`, `run_benchmark_task`), score folders (`evaluate_workspace_deliverables`), and fetch v2 coaching (`get_advisor_recommendations`). See [Part 9 of the Technical User Guide](USER_GUIDE.md#part-9-model-context-protocol-mcp-server--all-21-exposed-tools) for the copy-paste config.
+>    then click **`1. Deploy & Link Docs`**. After running your AI harness on that folder, return to Syzygy Harness and click **`2. Evaluate Project`** to score the real deliverables.
+> 4. **Optional — Driving Syzygy Harness Directly from Chat (21 Built-In MCP Tools)**: IT can also connect Syzygy Harness itself as an MCP server (`mcp.json` pointing to `app.mcp.server`). That gives your AI assistant **21 plain-English tools** to browse the MCP catalog & 7 patterns (`list_mcp_catalog`, `list_architecture_patterns`, `list_blueprints_and_tasks`, `inspect_blueprint`), build, import from an existing project folder, import multi-file skill bundles, or update blueprints (`describe_and_build_system`, `save_blueprint`, `update_blueprint`, `delete_blueprint`, `validate_and_save_blueprint`, `import_blueprint_from_directory`, `import_skill_directory`), manage private/shared MCP wiring (`upsert_blueprint_mcp_server`, `convert_blueprint_mcp_scope`, `remove_blueprint_mcp_server`), configure shared/private memory stores (`upsert_blueprint_memory`, `remove_blueprint_memory`), deploy (`compile_and_deploy_system`), create/run benchmarks (`create_benchmark_task`, `run_benchmark_task`), score folders (`evaluate_workspace_deliverables`), and fetch v2 coaching (`get_advisor_recommendations`). See [Part 9 of the Technical User Guide](USER_GUIDE.md#part-9-model-context-protocol-mcp-server--all-21-exposed-tools) for the copy-paste config.
 
 ---
 
@@ -518,9 +518,9 @@ You can design, simulate, and grade architectures completely on your own. When y
 | **Orchestrator** | The lead manager AI that receives the user's request and delegates work to specialist subagents. |
 | **Pre-Flight Check** | An automatic readiness scan run before starting an evaluation to catch missing folders, invalid designs, or busy runs up front. |
 | **RTM** | *Requirements Traceability Matrix* — a table linking every Business Requirement (`BR-xxx`) to Epics, User Stories, and QA Test Cases (`TC-xxx`). |
-| **Sandbox** | A safe, isolated copy of your project folder where HarnessForge tests your AI team without touching your real files. |
+| **Sandbox** | A safe, isolated copy of your project folder where Syzygy Harness tests your AI team without touching your real files. |
 | **Skill** | A reusable playbook, template, or complete multi-file folder bundle (`SKILL.md` plus references, scripts, or images imported via **Import Skill**) that guides how a specialist performs its work. |
 | **Slash Command** | A ready-to-run shortcut you type (universal built-ins `/verify-setup` and `/evaluate-project` shipped in every blueprint, or custom `/...` commands configured in **`Cmds`**) that can target specific agents and optionally bypass workflow Stop gates. |
-| **TaskOutcomeMemory** | HarnessForge's optional standalone semantic retry-memory helper (`task-outcome-mcp` / `tom`) that saves past successes and errors locally and uses LM Studio or Ollama to suggest a cleaner plan before an agent retries a failed task. |
+| **TaskOutcomeMemory** | Syzygy Harness's optional standalone semantic retry-memory helper (`task-outcome-mcp` / `tom`) that saves past successes and errors locally and uses LM Studio or Ollama to suggest a cleaner plan before an agent retries a failed task. |
 | **Topology** | The map of who hands off work to whom (sequential pipeline, retry loop, parallel team, etc.). |
-| **YAML** | The structured text file format HarnessForge uses behind the scenes to save your visual blueprints (you never have to edit it by hand). |
+| **YAML** | The structured text file format Syzygy Harness uses behind the scenes to save your visual blueprints (you never have to edit it by hand). |

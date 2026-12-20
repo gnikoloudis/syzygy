@@ -59,7 +59,7 @@ class RubricDimension(SanitizedBaseModel):
 class TaskSpec(SanitizedBaseModel):
     """Specification for an executable evaluation task."""
 
-    api_version: str = Field(default="harnessforge/v1")
+    api_version: str = Field(default="syzygy-harness/v1")
     kind: Literal["TaskSpec"] = Field(default="TaskSpec")
     id: str = Field(..., description="Unique task slug")
     name: str = Field(..., description="Display title of the task")

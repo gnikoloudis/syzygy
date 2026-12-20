@@ -44,7 +44,7 @@ def _known_longest_mcp_tool(srv: MCPServerSpec) -> Optional[str]:
     sid = (srv.id or "").strip().lower()
     cmd_and_args = " ".join([srv.command or "", *(srv.args or [])]).lower()
 
-    if re.search(r"(?:^|__)harnessforge(?:_\d+)?$", sid) or "app.mcp.server" in cmd_and_args:
+    if re.search(r"(?:^|__)(?:harnessforge|syzygy-harness|syzygy_harness)(?:_\d+)?$", sid) or "app.mcp.server" in cmd_and_args:
         return "evaluate_workspace_deliverables"
     if (
         re.search(r"(?:^|__)(?:task-outcome-memory|tom)(?:_\d+)?$", sid)

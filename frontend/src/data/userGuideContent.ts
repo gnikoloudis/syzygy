@@ -439,7 +439,7 @@ export const USER_GUIDE_CHAPTERS: UserGuideChapter[] = [
     shortTitle: "Quickstart",
     subtitle: "From blank canvas to verified v2 blueprint in minutes",
     practicalSummary:
-      "Think of HarnessForge as an org-chart builder and flight simulator for AI teams: design specialists visually, run safe practice assignments, grade the results objectively, and let the AI Coach upgrade weak spots.",
+      "Think of Syzygy Harness as an org-chart builder and flight simulator for AI teams: design specialists visually, run safe practice assignments, grade the results objectively, and let the AI Coach upgrade weak spots.",
     technicalSummary:
       "Declarative AgentArchitecture YAML compiles into native Claude Code, Antigravity (AGY), and OpenCode artifacts plus .harness-eval/hook_runner.py runtime guardrails, then benchmarks inside isolated Git sandboxes.",
     targetTab: "studio",
@@ -458,7 +458,7 @@ export const USER_GUIDE_CHAPTERS: UserGuideChapter[] = [
           "MCP Servers = Plug-in connectors for external apps like GitHub, Figma, Postgres, or CodeGraph.",
         ],
         technicalSummary:
-          "HarnessForge separates architecture specification (YAML) from harness-specific file layouts, compiling one canonical spec to three coding harnesses while injecting deterministic state-machine enforcement.",
+          "Syzygy Harness separates architecture specification (YAML) from harness-specific file layouts, compiling one canonical spec to three coding harnesses while injecting deterministic state-machine enforcement.",
         technicalBullets: [
           "Single source of truth: AgentArchitecture YAML (blueprints/*.yaml) paired with TaskSpec YAML (tasks/*.yaml).",
           "Multi-harness compiler outputs native directories: .claude/ + CLAUDE.md, .agents/ + GEMINI.md, or .opencode/ + opencode.json + AGENTS.md.",
@@ -503,11 +503,11 @@ export const USER_GUIDE_CHAPTERS: UserGuideChapter[] = [
             title: "Manual Startup (Backend + Frontend)",
             language: "powershell",
             code: `# Terminal 1 — Backend API (http://127.0.0.1:8765)
-cd "d:\\Python_Projects\\Harness Evaluation Tool\\backend"
-.\\.venv\\Scripts\\harnessforge.exe serve
+cd "D:\\Python_Projects\\Syzygy\\syzygy-harness\\backend"
+.\\.venv\\Scripts\\syzygy-harness.exe serve
 
 # Terminal 2 — Studio UI (http://localhost:5173)
-cd "d:\\Python_Projects\\Harness Evaluation Tool\\frontend"
+cd "D:\\Python_Projects\\Syzygy\\syzygy-harness\\frontend"
 npm run dev`,
           },
         ],
@@ -770,11 +770,11 @@ memory_flows:
           "Every task pairs a clear prompt (the brief given to your AI team) with a safe input folder and an expected specialist roster.",
         practicalBullets: [
           "Starter Templates: Click '+ New Task' to scaffold a Frontend/React UI, Python Feature, Business Analysis (TBA), Product Management, or Custom task.",
-          "Workspace Source: Point to any sample repo or real local folder — HarnessForge always runs inside an isolated copy so your original files stay untouched.",
+          "Workspace Source: Point to any sample repo or real local folder — Syzygy Harness always runs inside an isolated copy so your original files stay untouched.",
           "Expected Subagents: Lists which specialists should participate (used for alignment with Layer 2 topology checks).",
         ],
         technicalSummary:
-          "TaskSpec fields: api_version ('harnessforge/v1'), kind ('TaskSpec'), id, name, category, difficulty ('easy'|'medium'|'hard'), description, prompt, workspace_source, expected_subagents, verifiers, rubric, and tags.",
+          "TaskSpec fields: api_version ('syzygy-harness/v1'; legacy 'harnessforge/v1' also accepted), kind ('TaskSpec'), id, name, category, difficulty ('easy'|'medium'|'hard'), description, prompt, workspace_source, expected_subagents, verifiers, rubric, and tags.",
         technicalBullets: [
           "Edits made in the visual form sync 2-way with the raw YAML editor (save via 'Save Task YAML').",
           "Rubric dimensions (id, name, description, weight) guide Layer 3 LLM-as-a-Judge scoring.",
@@ -808,7 +808,7 @@ memory_flows:
             id: "task-yaml-example",
             title: "Complete TaskSpec YAML Example (Code + Docs Verifiers)",
             language: "yaml",
-            code: `api_version: harnessforge/v1
+            code: `api_version: syzygy-harness/v1
 kind: TaskSpec
 id: custom-feature-eval
 name: "Feature Delivery & Verification Benchmark"
@@ -882,7 +882,7 @@ verifiers:
           "Simulated Sandbox Benchmark: Fastest way to validate workflow order, permissions, and deterministic tests without calling external AI APIs.",
           "Headless Automated Harness CLI: Launches claude -p, opencode run, or agy automatically inside an isolated Git sandbox and evaluates on exit.",
           "Interactive User Session: Prepares the sandbox and displays a copy-paste terminal command; work live while hooks stream events, then click 'Complete & Evaluate Interactive Session'.",
-          "External Project Workspace (evaluate-dir): In Tab 1 -> Compiled -> '2. Evaluate Project' (or CLI `harnessforge evaluate-dir`), ingest real .harness-eval telemetry and deliverables from any deployed folder.",
+          "External Project Workspace (evaluate-dir): In Tab 1 -> Compiled -> '2. Evaluate Project' (or CLI `syzygy-harness evaluate-dir`), ingest real .harness-eval telemetry and deliverables from any deployed folder.",
         ],
         technicalSummary:
           "Executor handles simulated_benchmark, headless, and interactive RunModes in .harness-workspaces/run-<id>, plus external directory ingestion via evaluate_deployed_directory.",
@@ -933,7 +933,7 @@ verifiers:
           "20% Topology Adherence: Did your team follow required workflow edges and pattern rules without skipping specialists or hitting guardrail blocks?",
           "15% Tool & Turn Efficiency: Penalizes failed tool retries, redundant file reads, and turn-budget overruns.",
           "20% LLM-as-a-Judge: Qualitative 1–5 rubric grading Task Correctness, Code/Doc Quality, and Orchestration Fidelity.",
-          "Auto-Synthesized Project Verifiers: When evaluating an external project without a custom task, HarnessForge automatically detects pytest suites, Python compileall checks, npm run build, and BA delivery files.",
+          "Auto-Synthesized Project Verifiers: When evaluating an external project without a custom task, Syzygy Harness automatically detects pytest suites, Python compileall checks, npm run build, and BA delivery files.",
         ],
         technicalSummary:
           "Calculated in backend/app/evaluator/advisor.py: `0.45 * deterministic_score + 0.20 * topology_adherence_pct + 0.15 * efficiency_pct + 0.20 * judge_score`.",
@@ -1051,41 +1051,41 @@ verifiers:
     order: "07",
     title: "MCP Server & CLI Reference",
     shortTitle: "MCP & CLI",
-    subtitle: "All 21 MCP tools, mcp.json config, harnessforge CLI & harness playbooks",
+    subtitle: "All 21 MCP tools, mcp.json config, syzygy-harness CLI & harness playbooks",
     practicalSummary:
-      "Prefer driving HarnessForge directly from your AI coding assistant or PowerShell? Connect HarnessForge as an MCP Server or use the `harnessforge` command-line tool.",
+      "Prefer driving Syzygy Harness directly from your AI coding assistant or PowerShell? Connect Syzygy Harness as an MCP Server or use the `syzygy-harness` command-line tool.",
     technicalSummary:
-      "FastMCP server (`harnessforge-mcp` / `app.mcp.server`) exposing 21 architecture/import/MCP/memory/task/evaluation tools over stdio or SSE, paired with the Typer CLI (`harnessforge`) and harness prompt playbooks.",
+      "FastMCP server (`syzygy-harness-mcp`, legacy alias `harnessforge-mcp` / `app.mcp.server`) exposing 21 architecture/import/MCP/memory/task/evaluation tools over stdio or SSE, paired with the Typer CLI (`syzygy-harness`, legacy alias `harnessforge`) and harness prompt playbooks.",
     targetTab: "studio",
     targetTabLabel: "Return to Studio",
     sections: [
       {
         id: "mcp-config-snippet",
-        title: "Connecting HarnessForge as an MCP Server (mcp.json)",
+        title: "Connecting Syzygy Harness as an MCP Server (mcp.json)",
         practicalSummary:
-          "Add this block to your Claude Code, Antigravity, or OpenCode MCP config so your AI assistant can design, inspect, deploy, and score HarnessForge blueprints conversationally.",
+          "Add this block to your Claude Code, Antigravity, or OpenCode MCP config so your AI assistant can design, inspect, deploy, and score Syzygy Harness blueprints conversationally.",
         practicalBullets: [
-          "Works over stdio (default), sse, or streamable-http (`harnessforge mcp start --transport streamable-http --port 8766`).",
-          "For standalone semantic retry memory across attempts (`TaskOutcomeMemory`), run `harnessforge mcp memory-start` (or `task-outcome-mcp`).",
+          "Works over stdio (default), sse, or streamable-http (`syzygy-harness mcp start --transport streamable-http --port 8766`).",
+          "For standalone semantic retry memory across attempts (`TaskOutcomeMemory`), run `syzygy-harness mcp memory-start` (or `task-outcome-mcp`).",
           "Set optional top-level \"timeout\": 240000 (ms) at the server root for slow local LLM backends — never inside env.",
         ],
         technicalSummary:
-          "Entry points registered in pyproject.toml: `harnessforge-mcp = \"app.mcp.server:main\"` (21 core tools) and `task-outcome-mcp = \"app.mcp.memory_mcp_server:main\"` (3 standalone retry-memory tools).",
+          "Entry points registered in pyproject.toml: `syzygy-harness-mcp = \"app.mcp.server:main\"` (21 core tools; legacy alias `harnessforge-mcp`) and `task-outcome-mcp = \"app.mcp.memory_mcp_server:main\"` (3 standalone retry-memory tools).",
         technicalBullets: [
           "Supports dual-mode local storage access directly against blueprints/*.yaml, tasks/*.yaml, and .harness-data/harnessforge.db.",
-          "Run `harnessforge mcp list` to inspect all 13 built-in catalog presets and host-detected MCP servers (preserving optional `timeout` in ms).",
+          "Run `syzygy-harness mcp list` to inspect all 13 built-in catalog presets and host-detected MCP servers (preserving optional `timeout` in ms).",
         ],
         codeSnippets: [
           {
             id: "mcp-json-snippet",
-            title: "Copyable mcp.json Configuration for HarnessForge",
+            title: "Copyable mcp.json Configuration for Syzygy Harness",
             language: "json",
             code: `{
   "mcpServers": {
-    "harnessforge": {
-      "command": "d:/Python_Projects/Harness Evaluation Tool/backend/.venv/Scripts/python.exe",
+    "syzygy-harness": {
+      "command": "D:/Python_Projects/Syzygy/syzygy-harness/backend/.venv/Scripts/python.exe",
       "args": ["-m", "app.mcp.server"],
-      "cwd": "d:/Python_Projects/Harness Evaluation Tool/backend",
+      "cwd": "D:/Python_Projects/Syzygy/syzygy-harness/backend",
       "timeout": 240000
     }
   }
@@ -1095,7 +1095,7 @@ verifiers:
       },
       {
         id: "mcp-21-tools",
-        title: "All 21 HarnessForge MCP Tools",
+        title: "All 21 Syzygy Harness MCP Tools",
         practicalSummary:
           "Your AI assistant gains 21 tools grouped into Discovery, Blueprint Authoring & Directory/Skill Import, MCP Scope Management, Blueprint Memory, Deployment, Benchmarking, Evaluation, and Coaching.",
         practicalBullets: [
@@ -1133,9 +1133,9 @@ verifiers:
       },
       {
         id: "cli-commands-playbooks",
-        title: "harnessforge CLI Commands & Harness Playbooks",
+        title: "syzygy-harness CLI Commands & Harness Playbooks",
         practicalSummary:
-          "Use the `harnessforge` CLI for headless automation, and use the right invocation style inside Claude Code, Antigravity, or OpenCode once deployed.",
+          "Use the `syzygy-harness` CLI (legacy `harnessforge` alias also supported) for headless automation, and use the right invocation style inside Claude Code, Antigravity, or OpenCode once deployed.",
         practicalBullets: [
           "Claude Code (`claude`): `/verify-setup`, `/evaluate-project`, `/<custom_command>`, or ask the Lead Orchestrator in plain English (follows CLAUDE.md).",
           "Antigravity (`agy` / IDE): Ask `Run the verify-setup skill`, `Run the evaluate-project skill`, or invoke custom plugin command skills (e.g. `generate-tba-pack` in TBA blueprints, under `.agents/plugins/<arch_id>/skills/<slug>/SKILL.md`), or `Follow GEMINI.md and invoke <subagent>`.",
@@ -1144,35 +1144,35 @@ verifiers:
         technicalSummary:
           "All Typer commands implemented in `backend/app/cli.py`:",
         technicalBullets: [
-          "`harnessforge serve [--host 127.0.0.1] [--port 8765] [--reload]` — Start FastAPI backend server.",
-          "`harnessforge list` — Print tables of available blueprints and benchmark tasks.",
-          "`harnessforge compile <arch_id> --harness <claude_code|antigravity|opencode|opencode_v2> [--output <dir>] [--skip-global-mcp-duplicates/--include-global-mcp-duplicates] [--preserve-existing-memory/--no-preserve-existing-memory]` — Preview or deploy compiled native files.",
-          "`harnessforge import-dir <directory> [--harness auto|antigravity|claude_code|opencode|opencode_v2|generic] [--plugin <id>] [--id <slug>] [--name <title>] [--dry-run] [--overwrite] [--redact/--no-redact] [--link-skills/--no-link-skills]` — Reverse-compile an existing directory into a blueprint YAML.",
-          "`harnessforge run <arch_id> <task_id> --harness <...> [--mode simulated_benchmark|headless|interactive] [--advisor/--no-advisor]` — Execute & grade in sandbox.",
-          "`harnessforge evaluate-dir <project_dir> [--task <task_id>]` — Score a deployed folder and generate AI Advisor diagnoses.",
-          "`harnessforge mcp start [--transport stdio|sse|streamable-http] [--port 8766]` / `harnessforge mcp memory-start` (`task-outcome-mcp`) / `harnessforge mcp list` — Start core 21-tool FastMCP server, start standalone 3-tool TaskOutcomeMemory stdio server, or list MCP catalog.",
+          "`syzygy-harness serve [--host 127.0.0.1] [--port 8765] [--reload]` — Start FastAPI backend server.",
+          "`syzygy-harness list` — Print tables of available blueprints and benchmark tasks.",
+          "`syzygy-harness compile <arch_id> --harness <claude_code|antigravity|opencode|opencode_v2> [--output <dir>] [--skip-global-mcp-duplicates/--include-global-mcp-duplicates] [--preserve-existing-memory/--no-preserve-existing-memory]` — Preview or deploy compiled native files.",
+          "`syzygy-harness import-dir <directory> [--harness auto|antigravity|claude_code|opencode|opencode_v2|generic] [--plugin <id>] [--id <slug>] [--name <title>] [--dry-run] [--overwrite] [--redact/--no-redact] [--link-skills/--no-link-skills]` — Reverse-compile an existing directory into a blueprint YAML.",
+          "`syzygy-harness run <arch_id> <task_id> --harness <...> [--mode simulated_benchmark|headless|interactive] [--advisor/--no-advisor]` — Execute & grade in sandbox.",
+          "`syzygy-harness evaluate-dir <project_dir> [--task <task_id>]` — Score a deployed folder and generate AI Advisor diagnoses.",
+          "`syzygy-harness mcp start [--transport stdio|sse|streamable-http] [--port 8766]` / `syzygy-harness mcp memory-start` (`task-outcome-mcp`) / `syzygy-harness mcp list` — Start core 21-tool FastMCP server, start standalone 3-tool TaskOutcomeMemory stdio server, or list MCP catalog.",
         ],
         codeSnippets: [
           {
             id: "cli-examples",
             title: "Common PowerShell CLI Commands",
             language: "powershell",
-            code: `cd "d:\\Python_Projects\\Harness Evaluation Tool\\backend"
+            code: `cd "D:\\Python_Projects\\Syzygy\\syzygy-harness\\backend"
 
 # List blueprints & tasks
-.\\.venv\\Scripts\\harnessforge.exe list
+.\\.venv\\Scripts\\syzygy-harness.exe list
 
 # Compile & deploy to a project workspace
-.\\.venv\\Scripts\\harnessforge.exe compile planner-coder-verifier --harness opencode --output "D:\\MyProject"
+.\\.venv\\Scripts\\syzygy-harness.exe compile planner-coder-verifier --harness opencode --output "D:\\MyProject"
 
 # Reverse-compile an existing directory into a blueprint
-.\\.venv\\Scripts\\harnessforge.exe import-dir "D:\\MyProject" --harness auto --dry-run
+.\\.venv\\Scripts\\syzygy-harness.exe import-dir "D:\\MyProject" --harness auto --dry-run
 
 # Run a benchmark and auto-advise
-.\\.venv\\Scripts\\harnessforge.exe run planner-coder-verifier bugfix-auth-token --harness claude_code
+.\\.venv\\Scripts\\syzygy-harness.exe run planner-coder-verifier bugfix-auth-token --harness claude_code
 
 # Evaluate deliverables inside an already-deployed project directory
-.\\.venv\\Scripts\\harnessforge.exe evaluate-dir "D:\\MyProject" --task tba-focusflow-todo-app`,
+.\\.venv\\Scripts\\syzygy-harness.exe evaluate-dir "D:\\MyProject" --task tba-focusflow-todo-app`,
           },
         ],
       },
@@ -1180,7 +1180,7 @@ verifiers:
         id: "task-outcome-memory",
         title: "Standalone TaskOutcomeMemory MCP Server & Custom MCP MemoryStoreSpec",
         practicalSummary:
-          "Pair HarnessForge with the optional 3-tool TaskOutcomeMemory server (`task-outcome-mcp`) so agents record past outcomes in SQLite and synthesize cleaner retry plans from LM Studio or Ollama before retrying failed steps.",
+          "Pair Syzygy Harness with the optional 3-tool TaskOutcomeMemory server (`task-outcome-mcp`) so agents record past outcomes in SQLite and synthesize cleaner retry plans from LM Studio or Ollama before retrying failed steps.",
         practicalBullets: [
           "3 Standalone Retry-Memory Tools: `record_outcome` (save attempt + embedding), `recall_outcomes` (semantic similarity search with status/harness/metadata filters), and `prepare_retry_plan` (synthesize actionable retry advice).",
           "LM Studio & Ollama Compatible: Works out of the box with both LM Studio (`http://localhost:1234/v1`) and local Ollama (`http://localhost:11434/v1/`), stripping `<think>` reasoning tags automatically.",
@@ -1192,7 +1192,7 @@ verifiers:
           "`extract_and_clean_llm_message()` checks `content` first (`used_reasoning_fallback=False`), then falls back across `(\"reasoning_content\", \"reasoning\")` (`used_reasoning_fallback=True`) for LM Studio and Ollama reasoning models.",
           "`LMStudioClient._post_json()` translates `httpx.HTTPStatusError` (<=500-char snippet + `reason_phrase` fallback), `httpx.TimeoutException`, `httpx.RequestError`, and JSON errors into descriptive `RuntimeError`s.",
           "`_run_tool_json()` translates errors into `TaskOutcomeValidationError` / `TaskOutcomeToolError` (`ToolError` subclasses) for verbatim MCP client surfacing under `mcp>=2.0.0`, while `_resolve_errlog()` falls back `sys.stderr -> sys.__stderr__ -> subprocess.DEVNULL` for Windows pytest `stdio_client` capture.",
-          "Start via `harnessforge mcp memory-start`, `task-outcome-mcp`, or `python -m app.mcp.memory_mcp_server`; see `docs/TASK_OUTCOME_MEMORY.md` and `docs/examples/` (Antigravity Ollama + OpenCode v1/v2 LM Studio presets).",
+          "Start via `syzygy-harness mcp memory-start`, `task-outcome-mcp`, or `python -m app.mcp.memory_mcp_server`; see `docs/TASK_OUTCOME_MEMORY.md` and `docs/examples/` (Antigravity Ollama + OpenCode v1/v2 LM Studio presets).",
         ],
         codeSnippets: [
           {
@@ -1242,7 +1242,7 @@ verifiers:
           "Unmatched MCP Agent IDs: If an agent lists an Independent MCP ID that isn't defined at the blueprint level (or an MCP card has no agent wires), bind them in the Agent Inspector or convert it to an Embedded MCP.",
           "Out-of-Order Edges or Hook Blocks: Check Workflow Handoff Edges (#1, #2, #3...) in the Inspector and verify whether a PreToolUse hook blocked a read-only agent from writing files.",
           "Stale Runs & Sandbox Cleanup: Click 'Clear Stale' in Tab 3 Execution History to purge interrupted runs and orphan sandboxes without losing valid evaluations.",
-          "Backend Connection (Port 8765 / Frontend 5173): Verify the backend terminal is running `harnessforge serve` and `http://127.0.0.1:8765/api/health` returns `{\"status\":\"ok\"}`.",
+          "Backend Connection (Port 8765 / Frontend 5173): Verify the backend terminal is running `syzygy-harness serve` and `http://127.0.0.1:8765/api/health` returns `{\"status\":\"ok\"}`.",
           "Antigravity MCP Tool-Name 64-Char Limit ('not enabled' / 'parameters: null'): Antigravity joins plugin + server + tool (`mcp_<blueprint_id>_<server_id>_<tool>` <= 64 chars). Shorten long server IDs (e.g. use `tom` instead of `task-outcome-memory`) or blueprint IDs, or move the MCP into global `~/.gemini/config/mcp_config.json` (which has no plugin prefix).",
           "Slow Local LLM MCP Timeouts: Set top-level \"timeout\": 240000 (integer ms) on the MCP server object rather than placing `timeout` inside `env`.",
           "Unresolved role_id Quick-Fix: Open Tab 1 -> Roles panel; click 'Create Role' on the amber warning banner to scaffold the missing Role definition, or 'Unlink' to clear it.",
@@ -1251,7 +1251,7 @@ verifiers:
           "Environment variable overrides, storage reset paths, Antigravity MCP limits, and validator diagnostics.",
         technicalBullets: [
           "Antigravity 64-char guard: `check_antigravity_mcp_tool_name_limits(arch_id, specs_to_emit)` runs post-dedup without silent renaming, verifying `^[a-zA-Z0-9_-]+$`, known longest-tool lengths + `24`-char minimum budget for custom servers, and misplaced `env.timeout` keys.",
-          "Custom CLI paths: Set `$env:CLAUDE_BINARY`, `$env:OPENCODE_BINARY`, or `$env:AGY_BINARY` before launching `harnessforge serve`.",
+          "Custom CLI paths: Set `$env:CLAUDE_BINARY`, `$env:OPENCODE_BINARY`, or `$env:AGY_BINARY` before launching `syzygy-harness serve`.",
           "Reset run history cleanly: Remove `.harness-data/harnessforge.db` and `.harness-workspaces/` while keeping `blueprints/*.yaml` and `tasks/*.yaml` untouched.",
           "Validate YAML & warnings programmatically via MCP `validate_and_save_blueprint` or `inspect_blueprint`.",
         ],
@@ -1263,8 +1263,8 @@ verifiers:
             code: `$env:CLAUDE_BINARY = "C:\\path\\to\\claude.exe"
 $env:OPENCODE_BINARY = "C:\\path\\to\\opencode.exe"
 $env:AGY_BINARY = "C:\\path\\to\\agy.exe"
-cd "d:\\Python_Projects\\Harness Evaluation Tool\\backend"
-.\\.venv\\Scripts\\harnessforge.exe serve --port 8765`,
+cd "D:\\Python_Projects\\Syzygy\\syzygy-harness\\backend"
+.\\.venv\\Scripts\\syzygy-harness.exe serve --port 8765`,
           },
         ],
       },
@@ -1453,9 +1453,9 @@ export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
     term: "MCP Server",
     category: "MCP & Harness",
     practicalDefinition:
-      "A Model Context Protocol plug-in that connects AI specialists to tools like CodeGraph, GitHub, Figma, or databases (supporting top-level `timeout` in ms for slow local servers, or exposing HarnessForge itself).",
+      "A Model Context Protocol plug-in that connects AI specialists to tools like CodeGraph, GitHub, Figma, or databases (supporting top-level `timeout` in ms for slow local servers, or exposing Syzygy Harness itself).",
     technicalDefinition:
-      "External `stdio`, `sse`, or `http` tool server (`MCPServerSpec` with optional top-level `timeout` in ms >= 1, checked against Antigravity's 64-char `mcp_<plugin>_<server>_<tool>` limit by `check_antigravity_mcp_tool_name_limits`); HarnessForge also exposes 21 core tools via `harnessforge-mcp` and 3 retry-memory tools via `task-outcome-mcp`.",
+      "External `stdio`, `sse`, or `http` tool server (`MCPServerSpec` with optional top-level `timeout` in ms >= 1, checked against Antigravity's 64-char `mcp_<plugin>_<server>_<tool>` limit by `check_antigravity_mcp_tool_name_limits`); Syzygy Harness also exposes 21 core tools via `syzygy-harness-mcp` (legacy alias `harnessforge-mcp`) and 3 retry-memory tools via `task-outcome-mcp`.",
   },
   {
     term: "Model Tier",
@@ -1533,7 +1533,7 @@ export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
     term: "TaskOutcomeMemory",
     category: "MCP & Harness",
     practicalDefinition:
-      "HarnessForge's optional standalone 3-tool semantic retry-memory server (`task-outcome-mcp` / short ID `tom`) that stores task outcomes in SQLite and prepares cleaner retry plans from LM Studio or Ollama before an agent retries.",
+      "Syzygy Harness's optional standalone 3-tool semantic retry-memory server (`task-outcome-mcp` / short ID `tom`) that stores task outcomes in SQLite and prepares cleaner retry plans from LM Studio or Ollama before an agent retries.",
     technicalDefinition:
       "Standalone `MCPServer(\"TaskOutcomeMemory\")` (`backend/app/mcp/memory_mcp_server.py`) exposing `record_outcome`, `recall_outcomes`, and `prepare_retry_plan` paired with `app.runner.agent_loop` (`run_agent_loop`, `_resolve_errlog`, `LMStudioClient._post_json`, `extract_and_clean_llm_message` `content` -> `(\"reasoning_content\", \"reasoning\")` fallback, and `ToolError` subclasses via `_run_tool_json`).",
   },

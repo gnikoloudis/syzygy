@@ -1,11 +1,20 @@
 # Changelog
 
-All notable changes to **HarnessForge** are documented in this file.
+All notable changes to **Syzygy Harness** (formerly **HarnessForge**) are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Changed
+- **Project Rename: HarnessForge → Syzygy Harness (`gnikoloudis/harnessforge` → `gnikoloudis/syzygy`)**:
+  - Updated package metadata (`backend/pyproject.toml` `name = "syzygy-harness"` with `[project.urls]` pointing to `https://github.com/gnikoloudis/syzygy`; `frontend/package.json` `name = "syzygy-harness-studio"`).
+  - Registered dual CLI entrypoints (`syzygy-harness`, `syzygy-harness-mcp`) alongside backward-compatible legacy aliases (`harnessforge`, `harnessforge-mcp`, `task-outcome-mcp`).
+  - Updated FastAPI title & `/api/health` (`"service": "syzygy-harness"`), Typer CLI branding, FastMCP server identity (`MCPServer("syzygy-harness")`, preserving 21 tools and 13 `MCP_PRESETS`), `AntigravityAdapter._known_longest_mcp_tool` matching (`harnessforge`, `syzygy-harness`, `syzygy_harness`, preserving `"harnessforge-telemetry"`), and Studio UI/launcher branding (`index.html`, `AppHeader.tsx`, `UserGuideDrawer.tsx`, `ImportDirectoryModal.tsx`, `start_studio.bat`).
+  - Updated default `api_version` on `AgentArchitecture` and `TaskSpec` (and MCP builders) from `"harnessforge/v1"` to `"syzygy-harness/v1"` while keeping `"harnessforge/v1"` accepted on load; updated `BlueprintMetadata.author` default to `"Syzygy Harness User"`.
+  - Rebranded `docs/assets/banner.svg` (`Syzygy Harness` resized to `font-size="48"` and fixed stale `20 Tools` pill → `21 Tools`), `README.md`, `docs/USER_GUIDE.md`, `docs/NON_TECHNICAL_USER_MANUAL.md`, `docs/TASK_OUTCOME_MEMORY.md`, and `frontend/src/data/userGuideContent.ts` (including updating stale `Harness Evaluation Tool` path examples); added a rename notice banner to `RELEASE_NOTES.md` while keeping historical `v1.0.0` notes intact.
+  - Preserved internal compatibility invariants untouched: `app.*` module namespace, `.harness-data/` / `.harness-eval/` / `harnessforge.db`, `"HARNESSFORGE EXECUTION LOG"`, `"HarnessForgeEvalPlugin"`, `"<!-- HarnessForge Memory Imports -->"`, `"harnessforge-telemetry"`, and `hf_*` localStorage keys.
 
 ### Added
 - **Antigravity 64-Char Qualified MCP Tool-Name Guard, First-Class Top-Level MCP `timeout`, and Documentation Updates (`backend/app/compilers/antigravity.py`, `backend/app/schemas/blueprint.py`, `backend/app/db/storage.py`, `backend/app/compilers/base.py`, `backend/app/compilers/opencode.py`, `backend/app/mcp/catalog.py`, `backend/app/importers/directory_importer.py`, `backend/app/mcp/server.py`, `frontend/src/types.ts`, `frontend/src/utils/mcpJson.ts`, `backend/tests/test_antigravity_mcp_limits_and_timeout.py`, docs)**:
@@ -150,5 +159,5 @@ Initial public release of **HarnessForge** — a local-first Multi-Harness Agent
 - **Documentation & Visual Assets**: Added [`docs/NON_TECHNICAL_USER_MANUAL.md`](docs/NON_TECHNICAL_USER_MANUAL.md), [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md), CSP-clean hero banner ([`docs/assets/banner.svg`](docs/assets/banner.svg)), Studio screenshots, and MIT [`LICENSE`](LICENSE).
 - **18 Git-Tracked Blueprints & 9 Benchmark Tasks**: Includes `memory-augmented-sdlc.yaml` alongside SDLC, TBA, consulting, security triage, financial analysis, TDD, and solo/swarm templates, plus 9 benchmark tasks in `tasks/*.yaml` backed by 8 starter repos in `tasks/sample_repos/` and 113 passing `pytest` tests.
 
-[Unreleased]: https://github.com/gnikoloudis/harnessforge/compare/v1.0.0...HEAD
-[1.0.0]: https://github.com/gnikoloudis/harnessforge/releases/tag/v1.0.0
+[Unreleased]: https://github.com/gnikoloudis/syzygy/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/gnikoloudis/syzygy/releases/tag/v1.0.0

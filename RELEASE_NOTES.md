@@ -1,3 +1,5 @@
+> **Note:** HarnessForge has been renamed to **Syzygy Harness** (`gnikoloudis/syzygy`).
+
 # HarnessForge v1.0.0 Release Notes
 
 **Release Date:** 2026-12-05

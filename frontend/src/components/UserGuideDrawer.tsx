@@ -317,7 +317,7 @@ export const UserGuideDrawer: React.FC<UserGuideDrawerProps> = ({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="HarnessForge User Guide"
+        aria-label="Syzygy Harness User Guide"
         onClick={(e) => e.stopPropagation()}
         className={`w-full ${
           isExpanded ? "max-w-6xl" : "max-w-3xl"
@@ -332,7 +332,7 @@ export const UserGuideDrawer: React.FC<UserGuideDrawerProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="text-sm font-bold text-white tracking-tight">
-                  HarnessForge User Guide
+                  Syzygy Harness User Guide
                 </h2>
                 <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-950/90 text-indigo-300 border border-indigo-700/60">
                   Tab: {TAB_DISPLAY_LABELS[activeTab]}
@@ -1024,7 +1024,7 @@ export const UserGuideDrawer: React.FC<UserGuideDrawerProps> = ({
                 <div className="flex items-center justify-between gap-3 flex-wrap">
                   <div>
                     <h4 className="text-sm font-bold text-white">
-                      A–Z HarnessForge Glossary ({filteredGlossary.length})
+                      A–Z Syzygy Harness Glossary ({filteredGlossary.length})
                     </h4>
                     <p className="text-[11px] text-slate-400">
                       Filter terminology across Core, Topology, Evaluation, and MCP &amp; Harness concepts.
