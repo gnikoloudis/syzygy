@@ -4,8 +4,11 @@ import type {
   AdvisorSuggestion,
   AgentArchitecture,
   AppUserConfig,
+  BlueprintMetadataPatchResponse,
+  BlueprintOrganizationResponse,
   BuiltinCommandsCatalogResponse,
   ClearStaleRunsResponse,
+  CloneBlueprintRequest,
   CompilationResult,
   DirectoryImportCommitResponse,
   DirectoryImportPreviewResponse,
@@ -14,6 +17,7 @@ import type {
   HarnessType,
   ImportHarnessOption,
   MCPCatalogResponse,
+  PatchBlueprintMetadataRequest,
   PatternConfig,
   PatternsCatalogResponse,
   PreflightCheckResponse,
@@ -51,6 +55,54 @@ export const api = {
     }),
 
   listBlueprints: () => request<AgentArchitecture[]>("/blueprints"),
+  getBlueprintOrganization: () =>
+    request<BlueprintOrganizationResponse>("/blueprints/organization"),
+  reorderBlueprints: (orderedIds: string[]) =>
+    request<BlueprintOrganizationResponse>("/blueprints/order", {
+      method: "PUT",
+      body: JSON.stringify({ ordered_ids: orderedIds }),
+    }),
+  createBlueprintCategory: (name: string) =>
+    request<BlueprintOrganizationResponse>("/blueprints/categories", {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    }),
+  reorderBlueprintCategories: (categories: string[]) =>
+    request<BlueprintOrganizationResponse>("/blueprints/categories/order", {
+      method: "PUT",
+      body: JSON.stringify({ categories }),
+    }),
+  renameBlueprintCategory: (categoryName: string, newName: string) =>
+    request<BlueprintOrganizationResponse>(
+      `/blueprints/categories/${encodeURIComponent(categoryName)}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ new_name: newName }),
+      }
+    ),
+  deleteBlueprintCategory: (categoryName: string) =>
+    request<BlueprintOrganizationResponse>(
+      `/blueprints/categories/${encodeURIComponent(categoryName)}`,
+      {
+        method: "DELETE",
+      }
+    ),
+  patchBlueprintMetadata: (id: string, patch: PatchBlueprintMetadataRequest) =>
+    request<BlueprintMetadataPatchResponse>(
+      `/blueprints/${encodeURIComponent(id)}/metadata`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(patch),
+      }
+    ),
+  cloneBlueprint: (id: string, payload: CloneBlueprintRequest = {}) =>
+    request<BlueprintMetadataPatchResponse>(
+      `/blueprints/${encodeURIComponent(id)}/clone`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    ),
   listPatterns: (includeLegacy = false) =>
     request<PatternsCatalogResponse>(`/blueprints/patterns?include_legacy=${includeLegacy}`),
   createBlueprintFromPattern: (payload: {

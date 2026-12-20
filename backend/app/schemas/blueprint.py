@@ -120,11 +120,46 @@ def validate_safe_slug_id(raw_id: str, kind: str = "blueprint") -> str:
     return cleaned
 
 
+MAX_CATEGORY_NAME_LEN = 64
+
+
+def normalize_blueprint_category(raw: Any) -> Optional[str]:
+    """Normalize and validate an optional blueprint category name."""
+    if raw is None:
+        return None
+    if not isinstance(raw, str):
+        raise ValueError("Category must be a string")
+    cleaned = raw.strip()
+    if not cleaned:
+        return None
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in cleaned):
+        raise ValueError("Category name cannot contain control characters")
+    if "/" in cleaned or "\\" in cleaned:
+        raise ValueError("Category name cannot contain '/' or '\\'")
+    if len(cleaned) > MAX_CATEGORY_NAME_LEN:
+        raise ValueError(f"Category name cannot exceed {MAX_CATEGORY_NAME_LEN} characters")
+    return cleaned
+
+
+def validate_managed_category_name(raw: Any) -> str:
+    """Validate a managed blueprint category name, rejecting empty or reserved names."""
+    cleaned = normalize_blueprint_category(raw)
+    if cleaned is None:
+        raise ValueError("Category name cannot be empty")
+    if cleaned.lower() == "uncategorized":
+        raise ValueError("'Uncategorized' is a reserved category name")
+    return cleaned
+
+
 class BlueprintMetadata(SanitizedBaseModel):
     id: str = Field(..., description="Unique slug identifier for the architecture blueprint")
     name: str = Field(..., description="Human-readable architecture title")
     version: str = Field(default="1.0.0", description="Semantic version string")
     description: str = Field(default="", description="Summary of the architecture topology and goal")
+    category: Optional[str] = Field(
+        default=None,
+        description="Optional category name for organizing and grouping blueprints",
+    )
     tags: List[str] = Field(default_factory=list)
     author: str = Field(default="Syzygy Harness User")
 
@@ -132,6 +167,14 @@ class BlueprintMetadata(SanitizedBaseModel):
     @classmethod
     def _validate_id(cls, v: str) -> str:
         return validate_safe_slug_id(v, kind="blueprint")
+
+    @field_validator("category", mode="before")
+    @classmethod
+    def _validate_category(cls, v: Any) -> Optional[str]:
+        cleaned = normalize_blueprint_category(v)
+        if cleaned is not None and cleaned.lower() == "uncategorized":
+            return None
+        return cleaned
 
 
 class AgentPermissions(SanitizedBaseModel):

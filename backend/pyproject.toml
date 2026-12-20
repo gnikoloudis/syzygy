@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "syzygy-harness"
-version = "1.0.0"
+version = "2.0.0"
 description = "Multi-Harness Agent Architecture Design & Evaluation Studio (Claude Code, Antigravity, OpenCode)"
 readme = "README.md"
 requires-python = ">=3.10"

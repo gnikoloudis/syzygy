@@ -7,7 +7,7 @@
 <p><strong>Design multi-agent architectures visually or in YAML. Compile with dual-mode guardrails across Claude Code, Antigravity, OpenCode v1, and OpenCode v2. Benchmark, compare A/B, and evolve specs automatically.</strong></p>
 
 <p>
-  <a href="https://github.com/gnikoloudis/syzygy/releases/tag/v1.0.0"><img src="https://img.shields.io/badge/Release-v1.0.0-38bdf8.svg?style=flat-square" alt="Release v1.0.0" /></a>
+  <a href="https://github.com/gnikoloudis/syzygy/releases/tag/v2.0.0"><img src="https://img.shields.io/badge/Release-v2.0.0-38bdf8.svg?style=flat-square" alt="Release v2.0.0" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-10b981.svg?style=flat-square" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/Python-%3E%3D3.10-3776ab.svg?style=flat-square&logo=python&logoColor=white" alt="Python >=3.10" />
   <img src="https://img.shields.io/badge/FastAPI-Pydantic%20v2-009688.svg?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI + Pydantic v2" />
@@ -36,7 +36,7 @@
 > - **Business Analysts, Product Managers & Consultants (Zero Code):** Start with the **[Non-Technical User Manual](docs/NON_TECHNICAL_USER_MANUAL.md)** for a plain-English walkthrough of visual team design, copy-paste prompt playbooks, and no-code grading.
 > - **Engineers, Architects & Operators:** See the **[Full Technical User Guide](docs/USER_GUIDE.md)** for YAML schemas, per-tab workflows, CLI automation, and FastMCP integration.
 > - **TaskOutcomeMemory & Agent Retry Loop:** See **[`docs/TASK_OUTCOME_MEMORY.md`](docs/TASK_OUTCOME_MEMORY.md)** (plus [Antigravity](docs/examples/antigravity.mcp_config.json), [OpenCode v1](docs/examples/opencode.v1.json), and [OpenCode v2](docs/examples/opencode.v2.json) example configs) for standalone semantic outcome recall and LM Studio retry planning.
-> - **v1.0.0 Release Docs:** Read **[`RELEASE_NOTES.md`](RELEASE_NOTES.md)** for release highlights and **[`CHANGELOG.md`](CHANGELOG.md)** for the complete `v1.0.0` change log.
+> - **v2.0.0 Release Docs:** Read **[`RELEASE_NOTES.md`](RELEASE_NOTES.md)** for release highlights and **[`CHANGELOG.md`](CHANGELOG.md)** for the complete `v2.0.0` and `v1.0.0` change log.
 
 ---
 
@@ -87,6 +87,7 @@ Syzygy Harness models persistent and ephemeral agent memory directly inside `Age
 - **Smart Startup-Context Preloading, `/remember` & `/recall` Skills + Compaction/Stop Flush Lifecycle:** `should_preload_memory_store()` (`preload_in_context`, mirrored in `shouldPreloadMemoryStore`) auto-preloads compact (`<= 64 KiB`) persistent non-`working` Markdown stores at startup while keeping `json`, `working`, `session`, and `> 64 KiB` file stores on-demand via `/recall` or `read` (and capping `topology_config.json` `seed_content` at `8 KiB` while keeping full seed files on disk). Automatically synthesizes `/recall` and `/remember` skills (including active Memory-to-Memory Flow instructions) when enabled, injects `SessionStart` recall reminders, surfaces active flows in `PreCompact`, and tracks `written_memory_store_ids` at runtime for `Stop` flow verification.
 - **Safe Workspace Persistence vs. Clean Sandbox Seeding:** Re-deploying into an existing workspace preserves persistent memory files by default (`preserve_existing_memory=True`), configurable via Studio **Deploy & Evaluate** (**Preserve existing memory** toggle), REST API (`POST /api/blueprints/{id}/export`), CLI (`--preserve-existing-memory/--no-preserve-existing-memory`), and MCP (`compile_and_deploy_system`). Disabling it safely purges `.harness-eval/memory/` and stale workspace file-backed memory paths (with path-traversal, `.git`, and symlink protections) before re-seeding, while benchmark sandboxes always seed fresh initial state (`preserve_existing_memory=False`) and exclude `track_in_git: false` non-`.harness-eval` memory from task diff scoring.
 - **Portable Multi-File Skill Bundles (`SkillFileSpec`, `SkillBundleEditor`):** Author skills inline or bundle `references/`, `scripts/`, and `assets/` directly inside blueprints (`SkillSpec.files`, UTF-8 or base64 binary assets up to `1 MB`/file, `5 MB`/bundle, `100` files) via Studio's **Import Skill** browser folder picker, **SkillBundleEditor** (missing-reference `+ Create` stubs, inline editor, link insertion, image previewer), `POST /api/blueprints/parse-skill-upload`, or MCP `import_skill_directory`, with traversal-hardened deployment (`0o755` POSIX executables) and 4-harness stale cleanup.
+- **Blueprint Library Management:** Organize growing blueprint collections with managed categories, instant search across name/ID/description/category/tags, scrollable filter chips (`All`, `Pinned`, categories with counts, `Uncategorized`), pin-to-top, native HTML5 drag-and-drop & `↑`/`↓` reordering, collapsible groups, and a diff-only **Edit Details & Clone** modal—backed by hybrid persistence (`BlueprintMetadata.category` in `blueprints/*.yaml`, `categories`/`order`/`pinned` written atomically in `.harness-data/app_config.json`) so reordering and pinning never dirty preset YAML files.
 - **Studio Canvas & Inspector Integration:** Adds the **Rose/Pink 6th canvas node family (`Memory Store`)** with a unified **Storage / Memory Type** selector, a right-hand **`Memory`** sub-tab with **5 one-click self-contained templates** (*Project Knowledge*, *Episodic Lessons*, *Session Scratchpad*, *Knowledge Graph MCP*, *Obsidian Vault MCP*), a **Startup Context Preload** selector (`Auto` / `Never preload` / `Always preload` + amber overflow warning banner for JSON or `> 64 KiB` forced preloads), and 1-click **Fix Wording** contradiction cleanup (`MemoryManagerPanel`), drag-to-connect **Memory → Memory Flows** edges (click any flow arrow to open the **Memory Flow Editor** in the right panel, or press `Delete`/`Backspace` to remove it), and an **Agent Memory** configuration panel inside the Node Inspector.
 
 ### Unified Built-In & Custom Slash Commands
@@ -503,7 +504,7 @@ npm run build
 ├── CHANGELOG.md            # Keep a Changelog release history
 ├── LICENSE                 # MIT License
 ├── README.md
-├── RELEASE_NOTES.md        # GitHub release summary for v1.0.0
+├── RELEASE_NOTES.md        # GitHub release summary for v2.0.0
 └── start_studio.bat        # Windows one-click Studio launcher
 ```
 

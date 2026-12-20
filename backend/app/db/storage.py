@@ -4,12 +4,19 @@ from __future__ import annotations
 
 from pathlib import Path
 import os
+import re
 import tempfile
-from typing import Any, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 import yaml
 
+from app import config as app_config
 from app.config import BLUEPRINTS_DIR, TASKS_DIR, ensure_directories
-from app.schemas.blueprint import AgentArchitecture, compact_pattern_config_dict, validate_safe_slug_id
+from app.schemas.blueprint import (
+    AgentArchitecture,
+    compact_pattern_config_dict,
+    validate_managed_category_name,
+    validate_safe_slug_id,
+)
 from app.schemas.task import TaskSpec
 from app.utils.unicode import (
     read_text_sanitized,
@@ -57,6 +64,8 @@ def _atomic_write_text(target_path: Path, content: str) -> None:
 
 def blueprint_to_yaml(blueprint: AgentArchitecture) -> str:
     data = sanitize_unicode_data(blueprint.model_dump(mode="json"))
+    if isinstance(data.get("metadata"), dict) and data["metadata"].get("category") is None:
+        data["metadata"].pop("category", None)
 
     def _compact_mcp_server_dict(srv_dict: Any) -> None:
         if not isinstance(srv_dict, dict):
@@ -184,7 +193,97 @@ def yaml_to_blueprint(raw_yaml: str) -> AgentArchitecture:
     return AgentArchitecture.model_validate(data)
 
 
-def list_blueprints() -> List[AgentArchitecture]:
+def _load_organization_config_safe() -> app_config.BlueprintOrganizationConfig:
+    try:
+        return app_config.get_app_config().blueprint_organization
+    except Exception:
+        return app_config.BlueprintOrganizationConfig()
+
+
+def _dedup_preserve_order(items: List[str]) -> List[str]:
+    seen: set[str] = set()
+    result: List[str] = []
+    for item in items:
+        if item in seen:
+            continue
+        seen.add(item)
+        result.append(item)
+    return result
+
+
+def _dedup_categories_case_insensitive(items: List[str]) -> List[str]:
+    seen_lower: set[str] = set()
+    result: List[str] = []
+    for raw in items:
+        cleaned = raw.strip() if isinstance(raw, str) else ""
+        if not cleaned or cleaned.lower() == "uncategorized":
+            continue
+        lowered = cleaned.lower()
+        if lowered in seen_lower:
+            continue
+        seen_lower.add(lowered)
+        result.append(cleaned)
+    return result
+
+
+def _normalize_tags(raw_tags: List[str]) -> List[str]:
+    seen_lower: set[str] = set()
+    result: List[str] = []
+    for raw in raw_tags:
+        if raw is None:
+            continue
+        cleaned = str(raw).strip()
+        if not cleaned:
+            continue
+        lowered = cleaned.lower()
+        if lowered in seen_lower:
+            continue
+        seen_lower.add(lowered)
+        result.append(cleaned)
+    return result
+
+
+def _compute_effective_categories(
+    blueprints: List[AgentArchitecture],
+    org: app_config.BlueprintOrganizationConfig,
+) -> Tuple[List[str], List[str], Dict[str, str]]:
+    managed = _dedup_categories_case_insensitive(org.categories)
+    canonical_by_lower: Dict[str, str] = {c.lower(): c for c in managed}
+    extras_by_lower: Dict[str, str] = {}
+    for bp in blueprints:
+        cat = bp.metadata.category
+        if not cat:
+            continue
+        lowered = cat.lower()
+        if lowered == "uncategorized" or lowered in canonical_by_lower or lowered in extras_by_lower:
+            continue
+        extras_by_lower[lowered] = cat
+    discovered_extras = sorted(extras_by_lower.values(), key=lambda c: (c.lower(), c))
+    categories = managed + discovered_extras
+    for extra in discovered_extras:
+        canonical_by_lower[extra.lower()] = extra
+    return categories, managed, canonical_by_lower
+
+
+def _resolve_and_register_category(
+    raw_category: Any,
+    cfg: app_config.AppUserConfig,
+    blueprints: List[AgentArchitecture],
+) -> Tuple[Optional[str], bool]:
+    if raw_category is None:
+        return None, False
+    if isinstance(raw_category, str) and not raw_category.strip():
+        return None, False
+    cleaned = validate_managed_category_name(raw_category)
+    _, managed, canonical_by_lower = _compute_effective_categories(blueprints, cfg.blueprint_organization)
+    lowered = cleaned.lower()
+    if lowered in canonical_by_lower:
+        return canonical_by_lower[lowered], False
+    cfg.blueprint_organization.categories = managed + [cleaned]
+    return cleaned, True
+
+
+def _load_blueprints_unsorted() -> List[AgentArchitecture]:
     ensure_directories()
     blueprints: List[AgentArchitecture] = []
     for path in sorted(BLUEPRINTS_DIR.glob("*.yaml")):
@@ -194,6 +293,330 @@ def list_blueprints() -> List[AgentArchitecture]:
         except Exception as exc:
             print(f"[WARN] Failed to load blueprint {path}: {exc}")
     return blueprints
+
+
+def list_blueprints() -> List[AgentArchitecture]:
+    blueprints = _load_blueprints_unsorted()
+    org = _load_organization_config_safe()
+    pinned_set = set(org.pinned)
+    order_index = {bp_id: idx for idx, bp_id in enumerate(org.order)}
+    blueprints.sort(
+        key=lambda bp: (
+            bp.metadata.id not in pinned_set,
+            order_index.get(bp.metadata.id, 10**9),
+            bp.metadata.name.lower(),
+            bp.metadata.id.lower(),
+        )
+    )
+    return blueprints
+
+
+def prune_blueprint_from_organization(architecture_id: str) -> None:
+    cfg = app_config.get_app_config()
+    org = cfg.blueprint_organization
+    new_order = [bid for bid in org.order if bid != architecture_id]
+    new_pinned = [bid for bid in org.pinned if bid != architecture_id]
+    if new_order != org.order or new_pinned != org.pinned:
+        org.order = new_order
+        org.pinned = new_pinned
+        app_config.save_app_config(cfg)
+
+
+def migrate_blueprint_id_in_organization(previous_id: str, new_id: str) -> None:
+    if not previous_id or not new_id or previous_id == new_id:
+        return
+    cfg = app_config.get_app_config()
+    org = cfg.blueprint_organization
+    new_order = _dedup_preserve_order([new_id if bid == previous_id else bid for bid in org.order])
+    new_pinned = _dedup_preserve_order([new_id if bid == previous_id else bid for bid in org.pinned])
+    if new_order != org.order or new_pinned != org.pinned:
+        org.order = new_order
+        org.pinned = new_pinned
+        app_config.save_app_config(cfg)
+
+
+def build_blueprint_organization_snapshot(
+    blueprints: Optional[List[AgentArchitecture]] = None,
+) -> Dict[str, Any]:
+    bps = blueprints if blueprints is not None else list_blueprints()
+    org = _load_organization_config_safe()
+    existing_ids = {bp.metadata.id for bp in bps}
+    categories, managed_categories, canonical_by_lower = _compute_effective_categories(bps, org)
+    category_counts: Dict[str, int] = {cat: 0 for cat in categories}
+    uncategorized_count = 0
+    for bp in bps:
+        cat = bp.metadata.category
+        if cat and cat.lower() in canonical_by_lower:
+            category_counts[canonical_by_lower[cat.lower()]] += 1
+        else:
+            uncategorized_count += 1
+    pruned_pinned = _dedup_preserve_order([bid for bid in org.pinned if bid in existing_ids])
+    pruned_order = _dedup_preserve_order(
+        [bid for bid in org.order if bid in existing_ids] + [bp.metadata.id for bp in bps]
+    )
+    return {
+        "categories": categories,
+        "managed_categories": managed_categories,
+        "category_counts": category_counts,
+        "uncategorized_count": uncategorized_count,
+        "order": pruned_order,
+        "pinned": pruned_pinned,
+    }
+
+
+def reorder_blueprints(ordered_ids: List[str]) -> Dict[str, Any]:
+    bps = list_blueprints()
+    existing_ids = {bp.metadata.id for bp in bps}
+    validated: List[str] = []
+    seen: set[str] = set()
+    for raw_id in ordered_ids:
+        clean_id = validate_safe_slug_id(raw_id, kind="blueprint")
+        if clean_id in seen:
+            raise ValueError(f"Duplicate blueprint id '{clean_id}' in order payload")
+        if clean_id not in existing_ids:
+            raise KeyError(f"Blueprint '{clean_id}' not found")
+        seen.add(clean_id)
+        validated.append(clean_id)
+    final_order = validated + [bp.metadata.id for bp in bps if bp.metadata.id not in seen]
+    cfg = app_config.get_app_config()
+    cfg.blueprint_organization.order = final_order
+    app_config.save_app_config(cfg)
+    return build_blueprint_organization_snapshot()
+
+
+def create_blueprint_category(name: str) -> Dict[str, Any]:
+    clean_name = validate_managed_category_name(name)
+    bps = list_blueprints()
+    cfg = app_config.get_app_config()
+    _, managed_categories, canonical_by_lower = _compute_effective_categories(bps, cfg.blueprint_organization)
+    if clean_name.lower() in canonical_by_lower:
+        raise FileExistsError(f"Category '{canonical_by_lower[clean_name.lower()]}' already exists")
+    cfg.blueprint_organization.categories = managed_categories + [clean_name]
+    app_config.save_app_config(cfg)
+    return build_blueprint_organization_snapshot(bps)
+
+
+def reorder_blueprint_categories(categories: List[str]) -> Dict[str, Any]:
+    validated: List[str] = []
+    seen_lower: set[str] = set()
+    for raw_name in categories:
+        clean_name = validate_managed_category_name(raw_name)
+        lowered = clean_name.lower()
+        if lowered in seen_lower:
+            raise ValueError(f"Duplicate category '{clean_name}' in order payload")
+        seen_lower.add(lowered)
+        validated.append(clean_name)
+    cfg = app_config.get_app_config()
+    existing_managed = _dedup_categories_case_insensitive(cfg.blueprint_organization.categories)
+    preserved = [c for c in existing_managed if c.lower() not in seen_lower]
+    cfg.blueprint_organization.categories = validated + preserved
+    app_config.save_app_config(cfg)
+    return build_blueprint_organization_snapshot()
+
+
+def rename_blueprint_category(old_name: str, new_name: str) -> Dict[str, Any]:
+    old_clean = validate_managed_category_name(old_name)
+    new_clean = validate_managed_category_name(new_name)
+    bps = list_blueprints()
+    cfg = app_config.get_app_config()
+    _, managed_categories, canonical_by_lower = _compute_effective_categories(bps, cfg.blueprint_organization)
+    old_lower = old_clean.lower()
+    new_lower = new_clean.lower()
+    if old_lower not in canonical_by_lower:
+        raise KeyError(f"Category '{old_clean}' not found")
+    if old_lower != new_lower and new_lower in canonical_by_lower:
+        raise FileExistsError(f"Category '{canonical_by_lower[new_lower]}' already exists")
+    replaced = False
+    updated_managed: List[str] = []
+    for cat in managed_categories:
+        if cat.lower() == old_lower:
+            updated_managed.append(new_clean)
+            replaced = True
+        else:
+            updated_managed.append(cat)
+    if not replaced:
+        updated_managed.append(new_clean)
+    cfg.blueprint_organization.categories = updated_managed
+    app_config.save_app_config(cfg)
+    for bp in bps:
+        if bp.metadata.category and bp.metadata.category.lower() == old_lower:
+            bp.metadata = bp.metadata.model_copy(update={"category": new_clean})
+            save_blueprint(bp)
+    return build_blueprint_organization_snapshot()
+
+
+def delete_blueprint_category(name: str) -> Dict[str, Any]:
+    clean_name = validate_managed_category_name(name)
+    bps = list_blueprints()
+    cfg = app_config.get_app_config()
+    _, managed_categories, canonical_by_lower = _compute_effective_categories(bps, cfg.blueprint_organization)
+    lowered = clean_name.lower()
+    if lowered not in canonical_by_lower:
+        raise KeyError(f"Category '{clean_name}' not found")
+    cfg.blueprint_organization.categories = [c for c in managed_categories if c.lower() != lowered]
+    app_config.save_app_config(cfg)
+    for bp in bps:
+        if bp.metadata.category and bp.metadata.category.lower() == lowered:
+            bp.metadata = bp.metadata.model_copy(update={"category": None})
+            save_blueprint(bp)
+    return build_blueprint_organization_snapshot()
+
+
+def patch_blueprint_metadata(
+    architecture_id: str,
+    patch: Dict[str, Any],
+) -> Tuple[AgentArchitecture, str, Path, Dict[str, Any]]:
+    found = get_blueprint(architecture_id)
+    if not found:
+        raise KeyError(f"Blueprint '{architecture_id}' not found")
+    bp, raw_yaml, path = found
+
+    yaml_fields = {"name", "version", "description", "category", "tags"}
+    has_yaml_patch = any(field in patch for field in yaml_fields)
+    has_pinned_patch = "pinned" in patch and patch["pinned"] is not None
+
+    cfg = app_config.get_app_config()
+    cfg_dirty = False
+
+    # Validate and stage all YAML metadata updates before mutating config or writing files
+    updates: Dict[str, Any] = {}
+    if has_yaml_patch:
+        if "name" in patch:
+            raw_name = patch["name"]
+            if not isinstance(raw_name, str) or not raw_name.strip():
+                raise ValueError("Blueprint name cannot be empty")
+            updates["name"] = raw_name.strip()
+        if "version" in patch:
+            raw_version = patch["version"]
+            updates["version"] = str(raw_version).strip() if raw_version is not None and str(raw_version).strip() else "1.0.0"
+        if "description" in patch:
+            raw_desc = patch["description"]
+            updates["description"] = "" if raw_desc is None else str(raw_desc).strip()
+        if "tags" in patch:
+            raw_tags = patch["tags"]
+            if raw_tags is None:
+                updates["tags"] = []
+            elif not isinstance(raw_tags, list):
+                raise ValueError("Tags must be a list of strings")
+            else:
+                updates["tags"] = _normalize_tags(raw_tags)
+        if "category" in patch:
+            bps = list_blueprints()
+            resolved_cat, registered = _resolve_and_register_category(patch["category"], cfg, bps)
+            if registered:
+                cfg_dirty = True
+            updates["category"] = resolved_cat
+
+        bp.metadata = bp.metadata.model_copy(update=updates)
+        bp, raw_yaml, path = save_blueprint(bp)
+
+    if has_pinned_patch:
+        target_id = bp.metadata.id
+        cur_pinned = _dedup_preserve_order(list(cfg.blueprint_organization.pinned))
+        if bool(patch["pinned"]):
+            if target_id not in cur_pinned:
+                cur_pinned.append(target_id)
+        else:
+            cur_pinned = [bid for bid in cur_pinned if bid != target_id]
+        if cur_pinned != cfg.blueprint_organization.pinned:
+            cfg.blueprint_organization.pinned = cur_pinned
+            cfg_dirty = True
+
+    if cfg_dirty:
+        app_config.save_app_config(cfg)
+
+    return bp, raw_yaml, path, build_blueprint_organization_snapshot()
+
+
+def _generate_clone_slug(source_id: str, existing_ids: set[str]) -> str:
+    base = re.sub(r"-copy(?:-\d+)?$", "", source_id) or source_id
+    candidate = f"{base[: 128 - len('-copy')]}-copy"
+    if candidate not in existing_ids:
+        return candidate
+    idx = 2
+    while True:
+        suffix = f"-copy-{idx}"
+        candidate = f"{base[: 128 - len(suffix)]}{suffix}"
+        if candidate not in existing_ids:
+            return candidate
+        idx += 1
+
+
+def clone_blueprint(
+    source_id: str,
+    new_id: Optional[str] = None,
+    name: Optional[str] = None,
+    version: Optional[str] = None,
+    description: Optional[str] = None,
+    category: Optional[str] = None,
+    category_provided: bool = False,
+    tags: Optional[List[str]] = None,
+    pinned: Optional[bool] = None,
+) -> Tuple[AgentArchitecture, str, Path, Dict[str, Any]]:
+    found = get_blueprint(source_id)
+    if not found:
+        raise KeyError(f"Blueprint '{source_id}' not found")
+    source_bp, _, _ = found
+
+    bps = list_blueprints()
+    existing_ids = {bp.metadata.id for bp in bps}
+    if new_id is not None and new_id.strip():
+        target_id = validate_safe_slug_id(new_id, kind="blueprint")
+        if target_id in existing_ids:
+            raise FileExistsError(f"Blueprint '{target_id}' already exists")
+    else:
+        target_id = _generate_clone_slug(source_bp.metadata.id, existing_ids)
+
+    cfg = app_config.get_app_config()
+    if name is not None:
+        if not name.strip():
+            raise ValueError("Blueprint name cannot be empty")
+        target_name = name.strip()
+    else:
+        target_name = f"{source_bp.metadata.name} (Copy)"
+    target_version = version.strip() if version is not None and version.strip() else source_bp.metadata.version
+    target_description = description.strip() if description is not None else source_bp.metadata.description
+    target_tags = _normalize_tags(tags) if tags is not None else list(source_bp.metadata.tags)
+    if category_provided:
+        target_category, _ = _resolve_and_register_category(category, cfg, bps)
+    else:
+        target_category = source_bp.metadata.category
+
+    cloned = source_bp.model_copy(deep=True)
+    cloned.metadata = cloned.metadata.model_copy(
+        update={
+            "id": target_id,
+            "name": target_name,
+            "version": target_version,
+            "description": target_description,
+            "category": target_category,
+            "tags": target_tags,
+        }
+    )
+    saved_bp, raw_yaml, path = save_blueprint(cloned)
+
+    base_order = _dedup_preserve_order(
+        [bid for bid in cfg.blueprint_organization.order if bid in existing_ids and bid != target_id]
+        + [bp.metadata.id for bp in bps if bp.metadata.id != target_id]
+    )
+    if source_bp.metadata.id in base_order:
+        insert_at = base_order.index(source_bp.metadata.id) + 1
+        base_order.insert(insert_at, target_id)
+    else:
+        base_order.append(target_id)
+    cfg.blueprint_organization.order = base_order
+
+    if pinned is not None:
+        cur_pinned = _dedup_preserve_order([bid for bid in cfg.blueprint_organization.pinned if bid in existing_ids])
+        if pinned:
+            if target_id not in cur_pinned:
+                cur_pinned.append(target_id)
+        else:
+            cur_pinned = [bid for bid in cur_pinned if bid != target_id]
+        cfg.blueprint_organization.pinned = cur_pinned
+
+    app_config.save_app_config(cfg)
+    return saved_bp, raw_yaml, path, build_blueprint_organization_snapshot()
 
 
 def get_blueprint(architecture_id: str) -> Optional[Tuple[AgentArchitecture, str, Path]]:
@@ -237,8 +660,9 @@ def delete_blueprint(architecture_id: str) -> bool:
     found = get_blueprint(architecture_id)
     if not found:
         return False
-    _, _, path = found
+    bp, _, path = found
     path.unlink(missing_ok=True)
+    prune_blueprint_from_organization(bp.metadata.id)
     return True
 
 

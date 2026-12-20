@@ -528,6 +528,25 @@ npm run dev`,
     targetTabLabel: "Go to Architecture Studio",
     sections: [
       {
+        id: "arch-blueprint-library",
+        title: "Blueprint Library Management (Categories, Ordering & Pinning)",
+        practicalSummary:
+          "Keep dozens of blueprints easy to find in the left sidebar with instant search, category filter chips, pinned favorites, drag-and-drop reordering, and a Details & Clone dialog.",
+        practicalBullets: [
+          "Search & Filter Chips: Type in the search box to match name, ID, description, category, or tags, or click All, Pinned, category, or Uncategorized chips.",
+          "Categories Manager: Click 'Categories' beside search to create, rename, reorder (drag or ↑/↓), or safely delete categories (deleting moves assigned blueprints to Uncategorized).",
+          "Pin & Reorder: Pin favorites to the top, collapse/expand groups, or drag cards across positions and categories without touching starter YAML files on order/pin changes.",
+          "Edit Details & Clone: Click the sliders icon on any card to edit name, version, category (with quick '+ New Category'), tags, description, pin state, or create a collision-free clone.",
+        ],
+        technicalSummary:
+          "Hybrid persistence stores portable metadata (`category`, `tags`, `description`) in `blueprints/*.yaml` (compacting `category: None`) and workspace-local `categories`, `order`, and `pinned` atomically in `.harness-data/app_config.json`.",
+        technicalBullets: [
+          "Endpoints: GET /api/blueprints/organization, PUT /api/blueprints/order, POST/PUT/PATCH/DELETE /api/blueprints/categories*, PATCH /api/blueprints/{id}/metadata (`model_fields_set` diff), and POST /api/blueprints/{id}/clone.",
+          "list_blueprints() sorts deterministically by `(not pinned, order_index, name.lower(), id.lower())`; delete_blueprint() prunes IDs and POST /api/blueprints with `previous_id` migrates order/pin slots in place.",
+          "App.tsx flushes pending canvas auto-saves before YAML metadata/category mutations on the selected blueprint and preserves `blueprint_organization` during unrelated AppUserConfig saves.",
+        ],
+      },
+      {
         id: "arch-nodes-edges",
         title: "Canvas Primitives: 6 Node Types & 8 Edge Types",
         practicalSummary:

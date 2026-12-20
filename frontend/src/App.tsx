@@ -41,6 +41,8 @@ import { AgentMcpConfigPanel } from "./components/AgentMcpConfigPanel";
 import { AgentMemoryConfigPanel } from "./components/AgentMemoryConfigPanel";
 import { AgentRoleConfigPanel } from "./components/AgentRoleConfigPanel";
 import { ArchitecturePatternModal } from "./components/ArchitecturePatternModal";
+import { BlueprintMetadataModal } from "./components/BlueprintMetadataModal";
+import { BlueprintSidebar } from "./components/BlueprintSidebar";
 import { CommandsManagerPanel } from "./components/CommandsManagerPanel";
 import { CreateAgentModal } from "./components/CreateAgentModal";
 import { ImportDirectoryModal } from "./components/ImportDirectoryModal";
@@ -106,7 +108,9 @@ import type {
   AdvisorSuggestion,
   AgentArchitecture,
   AppUserConfig,
+  BlueprintOrganizationResponse,
   BuiltinCommandSpec,
+  CloneBlueprintRequest,
   CommandTemplateVariable,
   CompilationResult,
   EdgeType,
@@ -115,6 +119,7 @@ import type {
   MCPCatalogItem,
   MCPServerSpec,
   ModelHarnessFamily,
+  PatchBlueprintMetadataRequest,
   PreflightCheckResponse,
   RunMode,
   RunRecord,
@@ -161,6 +166,8 @@ export default function App() {
     return "studio";
   });
   const [blueprints, setBlueprints] = useState<AgentArchitecture[]>([]);
+  const [blueprintOrg, setBlueprintOrg] = useState<BlueprintOrganizationResponse | null>(null);
+  const [metadataModalBlueprintId, setMetadataModalBlueprintId] = useState<string | null>(null);
   const [selectedBlueprint, setSelectedBlueprint] = useState<AgentArchitecture | null>(null);
   const [rawYaml, setRawYaml] = useState<string>("");
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -367,8 +374,6 @@ export default function App() {
   const [entProvApiKeyEnv, setEntProvApiKeyEnv] = useState<string>("ENTERPRISE_LLM_API_KEY");
   const [entProvHeaders, setEntProvHeaders] = useState<string>("");
   const [entProvModelsText, setEntProvModelsText] = useState<string>("");
-  const [renamingBlueprintId, setRenamingBlueprintId] = useState<string | null>(null);
-  const [renamingBlueprintTitle, setRenamingBlueprintTitle] = useState<string>("");
   const [compiledResult, setCompiledResult] = useState<CompilationResult | null>(null);
   const [selectedCompiledFilePath, setSelectedCompiledFilePath] = useState<string>("");
   const [exportDir, setExportDir] = useState<string>("");
@@ -534,10 +539,47 @@ export default function App() {
     return () => stopRunPolling();
   }, [stopRunPolling]);
 
+  const syncBlueprintOrgState = useCallback((org: BlueprintOrganizationResponse) => {
+    setBlueprintOrg(org);
+    setAppConfig((prev) =>
+      prev
+        ? {
+            ...prev,
+            blueprint_organization: {
+              categories: org.managed_categories,
+              order: org.order,
+              pinned: org.pinned,
+            },
+          }
+        : prev
+    );
+  }, []);
+
+  const refreshBlueprintOrganization = useCallback(async () => {
+    const org = await api.getBlueprintOrganization().catch(() => null);
+    if (org) syncBlueprintOrgState(org);
+    return org;
+  }, [syncBlueprintOrgState]);
+
+  const refreshBlueprintsPreservingPending = useCallback(async () => {
+    const bps = await api.listBlueprints();
+    const pending = pendingSaveBlueprintRef.current;
+    if (!pending) {
+      setBlueprints(bps);
+      return bps;
+    }
+    const merged = bps.map((b) =>
+      b.metadata.id === pending.metadata.id ? pending : b
+    );
+    setBlueprints(merged);
+    return merged;
+  }, []);
+
   const loadInitialData = useCallback(async () => {
     try {
       const [
         bps,
+        fetchedOrg,
         tks,
         rns,
         hStatus,
@@ -548,6 +590,7 @@ export default function App() {
         fetchedBuiltinCommands,
       ] = await Promise.all([
           api.listBlueprints(),
+          api.getBlueprintOrganization().catch(() => null),
           api.listTasks(),
           api.listRuns(),
           api.getHarnessStatus(),
@@ -560,6 +603,7 @@ export default function App() {
           api.getBuiltinCommands().catch(() => null),
         ]);
       setBlueprints(bps);
+      if (fetchedOrg) syncBlueprintOrgState(fetchedOrg);
       setTasks(tks);
       setRuns(rns);
       setHarnessStatus(hStatus);
@@ -756,6 +800,18 @@ export default function App() {
     };
   }, [activeRun?.id]);
 
+  const latestBlueprintOrgConfig = useMemo(
+    () =>
+      blueprintOrg
+        ? {
+            categories: blueprintOrg.managed_categories,
+            order: blueprintOrg.order,
+            pinned: blueprintOrg.pinned,
+          }
+        : appConfig?.blueprint_organization,
+    [blueprintOrg, appConfig?.blueprint_organization]
+  );
+
   const handleSelectTargetHarness = async (nextH: HarnessType) => {
     if (appConfig?.harness_locked && nextH !== appConfig.target_harness) {
       notify(
@@ -768,7 +824,11 @@ export default function App() {
     setPreviewHarness(nextH);
     if (appConfig) {
       try {
-        const saved = await api.updateAppConfig({ ...appConfig, target_harness: nextH });
+        const saved = await api.updateAppConfig({
+          ...appConfig,
+          target_harness: nextH,
+          blueprint_organization: latestBlueprintOrgConfig,
+        });
         setAppConfig(saved);
       } catch {
         // ignore transient save error
@@ -784,6 +844,7 @@ export default function App() {
         ...appConfig,
         target_harness: runHarness,
         harness_locked: nextLocked,
+        blueprint_organization: latestBlueprintOrgConfig,
       });
       setAppConfig(saved);
       setRunHarness(saved.target_harness);
@@ -811,7 +872,10 @@ export default function App() {
   const handleSaveAppSettingsModal = async () => {
     if (!appConfigDraft) return;
     try {
-      const saved = await api.updateAppConfig(appConfigDraft);
+      const saved = await api.updateAppConfig({
+        ...appConfigDraft,
+        blueprint_organization: latestBlueprintOrgConfig ?? appConfigDraft.blueprint_organization,
+      });
       setAppConfig(saved);
       setRunHarness(saved.target_harness);
       setPreviewHarness(saved.target_harness);
@@ -964,6 +1028,7 @@ export default function App() {
       setSelectedBlueprint(saved.blueprint);
       setRawYaml(saved.raw_yaml);
       setBlueprints(await api.listBlueprints());
+      await refreshBlueprintOrganization();
       const comp = await api.compilePreviewInline(
         saved.blueprint,
         previewHarness,
@@ -998,6 +1063,7 @@ export default function App() {
       setRawYaml(saved.raw_yaml);
       const bps = await api.listBlueprints();
       setBlueprints(bps);
+      await refreshBlueprintOrganization();
       const comp = await api.compilePreviewInline(
         saved.blueprint,
         previewHarness,
@@ -1349,6 +1415,7 @@ export default function App() {
     setSelectedBlueprint(saved.blueprint);
     setRawYaml(saved.raw_yaml);
     setBlueprints(await api.listBlueprints());
+    await refreshBlueprintOrganization();
     notify(`Created editable custom blueprint '${customId}'!`);
   };
 
@@ -1503,11 +1570,164 @@ export default function App() {
       const applied = await api.applyAdvisorSuggestion(activeRun.id, newId);
       const bps = await api.listBlueprints();
       setBlueprints(bps);
+      await refreshBlueprintOrganization();
       await handleSelectBlueprint(applied.metadata.id);
       notify(`Applied AI Advisor v${applied.metadata.version} patch to '${applied.metadata.id}'!`);
       setActiveTab("studio");
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : "Failed to apply patch", "err");
+    }
+  };
+
+  // Blueprint Management Handlers (Categories, Ordering, Pinning, Metadata Patch, Clone)
+  const handleToggleBlueprintPin = async (id: string, nextPinned: boolean) => {
+    try {
+      const res = await api.patchBlueprintMetadata(id, { pinned: nextPinned });
+      syncBlueprintOrgState(res.organization);
+      await refreshBlueprintsPreservingPending();
+      notify(
+        nextPinned
+          ? `Pinned '${res.blueprint.metadata.name}' to top`
+          : `Unpinned '${res.blueprint.metadata.name}'`
+      );
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : "Failed to update pin state", "err");
+    }
+  };
+
+  const handleReorderBlueprints = async (orderedIds: string[]) => {
+    try {
+      const org = await api.reorderBlueprints(orderedIds);
+      syncBlueprintOrgState(org);
+      await refreshBlueprintsPreservingPending();
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : "Failed to reorder blueprints", "err");
+    }
+  };
+
+  const handlePatchBlueprintMetadata = async (
+    id: string,
+    patch: PatchBlueprintMetadataRequest
+  ) => {
+    const isSelected = selectedBlueprint?.metadata.id === id;
+    const hasYamlField =
+      "name" in patch ||
+      "version" in patch ||
+      "description" in patch ||
+      "category" in patch ||
+      "tags" in patch;
+
+    if (isSelected && hasYamlField) {
+      await flushPendingBlueprintSave();
+    }
+    const res = await api.patchBlueprintMetadata(id, patch);
+    syncBlueprintOrgState(res.organization);
+    if (isSelected && hasYamlField) {
+      latestBlueprintRef.current = res.blueprint;
+      setSelectedBlueprint(res.blueprint);
+      setRawYaml(res.raw_yaml);
+      setSaveStatus("saved");
+    }
+    await refreshBlueprintsPreservingPending();
+    notify(`Updated '${res.blueprint.metadata.name}'`);
+  };
+
+  const handleMoveBlueprintToCategory = async (
+    id: string,
+    category: string | null
+  ) => {
+    try {
+      await handlePatchBlueprintMetadata(id, { category });
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : "Failed to move blueprint to category", "err");
+    }
+  };
+
+  const handleCloneBlueprintFromModal = async (
+    id: string,
+    payload: CloneBlueprintRequest
+  ) => {
+    if (selectedBlueprint?.metadata.id === id) {
+      await flushPendingBlueprintSave();
+    }
+    const res = await api.cloneBlueprint(id, payload);
+    syncBlueprintOrgState(res.organization);
+    await refreshBlueprintsPreservingPending();
+    latestBlueprintRef.current = res.blueprint;
+    setSelectedBlueprint(res.blueprint);
+    setRawYaml(res.raw_yaml);
+    setFocusedAgentMcpId(null);
+    setSelectedMemoryFlowId(null);
+    setSelectedNodeId(makeCanvasNodeKey("orchestrator", res.blueprint.orchestrator.id));
+    setSaveStatus("saved");
+    notify(`Cloned blueprint as '${res.blueprint.metadata.name}' (${res.blueprint.metadata.id})`);
+  };
+
+  const handleCreateBlueprintCategory = async (name: string) => {
+    const org = await api.createBlueprintCategory(name);
+    syncBlueprintOrgState(org);
+    notify(`Created category '${name.trim()}'`);
+  };
+
+  const handleRenameBlueprintCategory = async (oldName: string, newName: string) => {
+    const selCat = selectedBlueprint?.metadata.category ?? "";
+    const affectsSelected = selCat.toLowerCase() === oldName.toLowerCase();
+    if (affectsSelected) {
+      await flushPendingBlueprintSave();
+    }
+    const org = await api.renameBlueprintCategory(oldName, newName);
+    syncBlueprintOrgState(org);
+    await refreshBlueprintsPreservingPending();
+    if (affectsSelected && selectedBlueprint) {
+      const reloaded = await api.getBlueprint(selectedBlueprint.metadata.id);
+      latestBlueprintRef.current = reloaded.blueprint;
+      setSelectedBlueprint(reloaded.blueprint);
+      setRawYaml(reloaded.raw_yaml);
+      setSaveStatus("saved");
+    }
+    notify(`Renamed category '${oldName}' to '${newName.trim()}'`);
+  };
+
+  const handleDeleteBlueprintCategory = async (name: string) => {
+    const selCat = selectedBlueprint?.metadata.category ?? "";
+    const affectsSelected = selCat.toLowerCase() === name.toLowerCase();
+    if (affectsSelected) {
+      await flushPendingBlueprintSave();
+    }
+    const org = await api.deleteBlueprintCategory(name);
+    syncBlueprintOrgState(org);
+    await refreshBlueprintsPreservingPending();
+    if (affectsSelected && selectedBlueprint) {
+      const reloaded = await api.getBlueprint(selectedBlueprint.metadata.id);
+      latestBlueprintRef.current = reloaded.blueprint;
+      setSelectedBlueprint(reloaded.blueprint);
+      setRawYaml(reloaded.raw_yaml);
+      setSaveStatus("saved");
+    }
+    notify(`Deleted category '${name}' (blueprints moved to Uncategorized)`);
+  };
+
+  const handleReorderBlueprintCategories = async (categories: string[]) => {
+    const org = await api.reorderBlueprintCategories(categories);
+    syncBlueprintOrgState(org);
+  };
+
+  const handleDeleteBlueprintFromSidebar = async (bp: AgentArchitecture) => {
+    if (blueprints.length <= 1) {
+      notify("Cannot delete the last remaining architecture blueprint", "err");
+      return;
+    }
+    try {
+      await api.deleteBlueprint(bp.metadata.id);
+      const remaining = await api.listBlueprints();
+      setBlueprints(remaining);
+      await refreshBlueprintOrganization();
+      if (bp.metadata.id === selectedBlueprint?.metadata.id && remaining.length > 0) {
+        await handleSelectBlueprint(remaining[0].metadata.id);
+      }
+      notify(`Deleted architecture blueprint '${bp.metadata.name}'`);
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : "Failed to delete blueprint", "err");
     }
   };
 
@@ -2244,176 +2464,30 @@ export default function App() {
             {/* Left Sidebar: Unified Scroll with Collapsible Sections */}
             <aside className="w-80 border-r border-slate-800 bg-slate-900/60 flex flex-col shrink-0 overflow-y-auto">
               {/* Section 1: Architecture Blueprints */}
-              <div className="border-b border-slate-800">
-                <div className="px-3 py-2.5 flex items-center justify-between gap-1.5 bg-slate-900/80">
-                  <button
-                    onClick={() =>
-                      setSidebarSections((s) => ({ ...s, blueprints: !s.blueprints }))
-                    }
-                    className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-slate-300 hover:text-white cursor-pointer truncate min-w-0"
-                  >
-                    <span className="text-slate-500 text-[10px]">
-                      {sidebarSections.blueprints ? "▾" : "▸"}
-                    </span>
-                    <span className="truncate">Blueprints ({blueprints.length})</span>
-                  </button>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      onClick={() => setShowImportDirectoryModal(true)}
-                      aria-label="Import Folder"
-                      className="flex items-center gap-1 px-1.5 py-1 rounded-md bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-700/60 text-emerald-300 text-[10px] font-semibold whitespace-nowrap shrink-0 cursor-pointer"
-                      title="Reverse-compile an existing Antigravity, Claude Code, OpenCode, or generic directory into a blueprint"
-                    >
-                      <FolderInput className="w-3 h-3" /> Import Folder
-                    </button>
-                    <button
-                      onClick={() => {
-                        setInitialGalleryPatternId(undefined);
-                        setShowPatternModal(true);
-                      }}
-                      aria-label="New Architecture"
-                      className="flex items-center gap-1 px-1.5 py-1 rounded-md bg-indigo-950/80 hover:bg-indigo-900 border border-indigo-700/60 text-indigo-300 text-[10px] font-semibold whitespace-nowrap shrink-0 cursor-pointer"
-                      title="Create a new architecture from canonical patterns or clone current"
-                    >
-                      <Plus className="w-3 h-3" /> New
-                    </button>
-                  </div>
-                </div>
-
-                {sidebarSections.blueprints && (
-                  <div className="px-3 pb-3 pt-1 space-y-1.5">
-                    {blueprints.map((bp) => {
-                      const isSel = bp.metadata.id === selectedBlueprint.metadata.id;
-                      const isRenaming = renamingBlueprintId === bp.metadata.id;
-                      return (
-                        <div
-                          key={bp.metadata.id}
-                          onClick={() => handleSelectBlueprint(bp.metadata.id)}
-                          className={`w-full text-left px-2.5 py-2 rounded-lg border transition-all cursor-pointer group ${isSel
-                            ? "bg-indigo-950/75 border-indigo-500/80 text-white shadow-sm"
-                            : "bg-slate-950/60 border-slate-800/90 text-slate-300 hover:border-slate-700 hover:bg-slate-900/80"
-                            }`}
-                        >
-                          {isRenaming ? (
-                            <div
-                              className="flex items-center gap-1"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <input
-                                autoFocus
-                                value={renamingBlueprintTitle}
-                                onChange={(e) => setRenamingBlueprintTitle(e.target.value)}
-                                onKeyDown={async (e) => {
-                                  if (e.key === "Enter" && renamingBlueprintTitle.trim()) {
-                                    const full = await api.getBlueprint(bp.metadata.id);
-                                    const updatedBp: AgentArchitecture = {
-                                      ...full.blueprint,
-                                      metadata: {
-                                        ...full.blueprint.metadata,
-                                        name: renamingBlueprintTitle.trim(),
-                                      },
-                                    };
-                                    const saved = await api.saveBlueprint({ blueprint: updatedBp });
-                                    if (isSel) {
-                                      setSelectedBlueprint(saved.blueprint);
-                                      setRawYaml(saved.raw_yaml);
-                                    }
-                                    setBlueprints(await api.listBlueprints());
-                                    setRenamingBlueprintId(null);
-                                    notify(`Renamed blueprint to '${saved.blueprint.metadata.name}'`);
-                                  } else if (e.key === "Escape") {
-                                    setRenamingBlueprintId(null);
-                                  }
-                                }}
-                                className="flex-1 bg-slate-950 border border-indigo-500 rounded px-2 py-1 text-xs text-white focus:outline-none"
-                              />
-                              <button
-                                onClick={async () => {
-                                  if (!renamingBlueprintTitle.trim()) {
-                                    setRenamingBlueprintId(null);
-                                    return;
-                                  }
-                                  const full = await api.getBlueprint(bp.metadata.id);
-                                  const updatedBp: AgentArchitecture = {
-                                    ...full.blueprint,
-                                    metadata: {
-                                      ...full.blueprint.metadata,
-                                      name: renamingBlueprintTitle.trim(),
-                                    },
-                                  };
-                                  const saved = await api.saveBlueprint({ blueprint: updatedBp });
-                                  if (isSel) {
-                                    setSelectedBlueprint(saved.blueprint);
-                                    setRawYaml(saved.raw_yaml);
-                                  }
-                                  setBlueprints(await api.listBlueprints());
-                                  setRenamingBlueprintId(null);
-                                  notify(`Renamed blueprint to '${saved.blueprint.metadata.name}'`);
-                                }}
-                                className="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold cursor-pointer"
-                              >
-                                Save
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="flex items-center justify-between gap-1.5">
-                              <span className="font-semibold text-xs truncate">
-                                {bp.metadata.name}
-                              </span>
-                              <div className="flex items-center gap-0.5 shrink-0">
-                                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800/90 text-indigo-300">
-                                  v{bp.metadata.version}
-                                </span>
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setRenamingBlueprintId(bp.metadata.id);
-                                    setRenamingBlueprintTitle(bp.metadata.name);
-                                  }}
-                                  className="p-1 rounded hover:bg-slate-800 text-slate-500 hover:text-cyan-300 transition-colors cursor-pointer"
-                                  title={`Rename '${bp.metadata.name}'`}
-                                >
-                                  <Pencil className="w-3 h-3" />
-                                </button>
-                                <button
-                                  onClick={async (e) => {
-                                    e.stopPropagation();
-                                    if (blueprints.length <= 1) {
-                                      notify("Cannot delete the last remaining architecture blueprint", "err");
-                                      return;
-                                    }
-                                    try {
-                                      await api.deleteBlueprint(bp.metadata.id);
-                                      const remaining = await api.listBlueprints();
-                                      setBlueprints(remaining);
-                                      if (isSel && remaining.length > 0) {
-                                        await handleSelectBlueprint(remaining[0].metadata.id);
-                                      }
-                                      notify(`Deleted architecture blueprint '${bp.metadata.name}'`);
-                                    } catch (err: unknown) {
-                                      notify(
-                                        err instanceof Error ? err.message : "Failed to delete blueprint",
-                                        "err"
-                                      );
-                                    }
-                                  }}
-                                  className="p-1 rounded hover:bg-rose-950 text-slate-500 hover:text-rose-400 transition-colors cursor-pointer"
-                                  title={`Delete '${bp.metadata.name}'`}
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                </button>
-                              </div>
-                            </div>
-                          )}
-                          <div className="mt-1 text-[10px] text-slate-400 truncate">
-                            {bp.topology.pattern} · {bp.subagents.length} agent{bp.subagents.length === 1 ? "" : "s"} · {bp.hooks.length} hook{bp.hooks.length === 1 ? "" : "s"}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+              <BlueprintSidebar
+                blueprints={blueprints}
+                selectedBlueprintId={selectedBlueprint.metadata.id}
+                organization={blueprintOrg}
+                isExpanded={sidebarSections.blueprints}
+                onToggleExpanded={() =>
+                  setSidebarSections((s) => ({ ...s, blueprints: !s.blueprints }))
+                }
+                onSelectBlueprint={(id) => void handleSelectBlueprint(id)}
+                onOpenImportModal={() => setShowImportDirectoryModal(true)}
+                onOpenNewModal={() => {
+                  setInitialGalleryPatternId(undefined);
+                  setShowPatternModal(true);
+                }}
+                onOpenMetadataModal={(id) => setMetadataModalBlueprintId(id)}
+                onTogglePin={handleToggleBlueprintPin}
+                onDeleteBlueprint={handleDeleteBlueprintFromSidebar}
+                onReorderBlueprints={handleReorderBlueprints}
+                onMoveBlueprintToCategory={handleMoveBlueprintToCategory}
+                onCreateCategory={handleCreateBlueprintCategory}
+                onRenameCategory={handleRenameBlueprintCategory}
+                onDeleteCategory={handleDeleteBlueprintCategory}
+                onReorderCategories={handleReorderBlueprintCategories}
+              />
 
               {/* Section 2: Add Harness Primitives (Compact 2-Column Grid) */}
               <div className="border-b border-slate-800">
@@ -7710,6 +7784,7 @@ export default function App() {
                           setDeploymentReceipt(exp);
                           setRuns(await api.listRuns());
                           setBlueprints(await api.listBlueprints());
+                          await refreshBlueprintOrganization();
                           await handleSelectBlueprint(applied.metadata.id);
                           notify(
                             `Applied v${applied.metadata.version} patch AND re-deployed ${exp.files_written.length} updated ${activeRun.harness} files to ${exp.target_directory}${formatMemoryDeploySuffix(exp)}!`
@@ -8451,12 +8526,33 @@ export default function App() {
             makeCanvasNodeKey("orchestrator", created.blueprint.orchestrator.id)
           );
           setBlueprints(await api.listBlueprints());
+          await refreshBlueprintOrganization();
           setSaveStatus("saved");
           notify(
             `Created architecture '${created.blueprint.metadata.name}' (${created.blueprint.topology.pattern})`
           );
         }}
         onCloneCurrentBlueprint={() => openSaveBlueprintModal(true)}
+      />
+      <BlueprintMetadataModal
+        isOpen={metadataModalBlueprintId !== null}
+        blueprint={
+          metadataModalBlueprintId
+            ? selectedBlueprint?.metadata.id === metadataModalBlueprintId
+              ? selectedBlueprint
+              : blueprints.find((b) => b.metadata.id === metadataModalBlueprintId) ?? null
+            : null
+        }
+        categories={blueprintOrg?.categories ?? []}
+        isPinned={
+          metadataModalBlueprintId !== null &&
+          (blueprintOrg?.pinned ?? []).includes(metadataModalBlueprintId)
+        }
+        existingBlueprintIds={blueprints.map((b) => b.metadata.id)}
+        onClose={() => setMetadataModalBlueprintId(null)}
+        onSave={handlePatchBlueprintMetadata}
+        onClone={handleCloneBlueprintFromModal}
+        onCreateCategory={handleCreateBlueprintCategory}
       />
       <ImportDirectoryModal
         isOpen={showImportDirectoryModal}
@@ -8476,6 +8572,7 @@ export default function App() {
             makeCanvasNodeKey("orchestrator", imported.blueprint.orchestrator.id)
           );
           setBlueprints(await api.listBlueprints());
+          await refreshBlueprintOrganization();
           setSaveStatus("saved");
           setShowImportDirectoryModal(false);
           notify(

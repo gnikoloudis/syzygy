@@ -325,17 +325,20 @@ export interface TopologySpec {
   pattern_config?: PatternConfig;
 }
 
+export interface BlueprintMetadata {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  tags: string[];
+  author: string;
+  category?: string | null;
+}
+
 export interface AgentArchitecture {
   api_version: string;
   kind: "AgentArchitecture";
-  metadata: {
-    id: string;
-    name: string;
-    version: string;
-    description: string;
-    tags: string[];
-    author: string;
-  };
+  metadata: BlueprintMetadata;
   orchestrator: OrchestratorSpec;
   subagents: SubagentSpec[];
   roles?: RoleSpec[];
@@ -626,10 +629,52 @@ export interface TokenPricingConfig {
   model_overrides: Record<string, TokenPriceRate>;
 }
 
+export interface BlueprintOrganizationConfig {
+  categories: string[];
+  order: string[];
+  pinned: string[];
+}
+
+export interface BlueprintOrganizationResponse {
+  categories: string[];
+  managed_categories: string[];
+  category_counts: Record<string, number>;
+  uncategorized_count: number;
+  order: string[];
+  pinned: string[];
+}
+
+export interface PatchBlueprintMetadataRequest {
+  name?: string;
+  version?: string;
+  description?: string;
+  category?: string | null;
+  tags?: string[];
+  pinned?: boolean;
+}
+
+export interface CloneBlueprintRequest {
+  id?: string;
+  name?: string;
+  version?: string;
+  description?: string;
+  category?: string | null;
+  tags?: string[];
+  pinned?: boolean;
+}
+
+export interface BlueprintMetadataPatchResponse {
+  blueprint: AgentArchitecture;
+  raw_yaml: string;
+  file_path: string;
+  organization: BlueprintOrganizationResponse;
+}
+
 export interface AppUserConfig {
   target_harness: HarnessType;
   harness_locked: boolean;
   token_pricing: TokenPricingConfig;
+  blueprint_organization?: BlueprintOrganizationConfig;
 }
 
 export type ImportHarnessOption = "auto" | "antigravity" | "claude_code" | "opencode" | "opencode_v2" | "generic";

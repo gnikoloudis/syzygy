@@ -6,6 +6,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
 from fastapi import APIRouter, HTTPException
+from pydantic import Field
 
 from app.commands.catalog import (
     BUILTIN_COMMANDS,
@@ -20,11 +21,20 @@ from app.config import ROOT_DIR, settings
 from app.db.database import save_run, utc_now_iso
 from app.db.storage import (
     blueprint_to_yaml,
+    build_blueprint_organization_snapshot,
+    clone_blueprint,
+    create_blueprint_category,
     delete_blueprint,
+    delete_blueprint_category,
     get_blueprint,
     get_task,
     list_blueprints,
     list_tasks,
+    migrate_blueprint_id_in_organization,
+    patch_blueprint_metadata,
+    rename_blueprint_category,
+    reorder_blueprint_categories,
+    reorder_blueprints,
     save_blueprint,
     yaml_to_blueprint,
 )
@@ -115,6 +125,63 @@ class ImportDirectoryCommitResponse(SanitizedBaseModel):
     file_path: str
     action: Literal["created", "updated", "preview"]
     diagnostics: DirectoryImportDiagnostics
+
+
+class BlueprintOrganizationResponse(SanitizedBaseModel):
+    categories: List[str] = Field(default_factory=list)
+    managed_categories: List[str] = Field(default_factory=list)
+    category_counts: Dict[str, int] = Field(default_factory=dict)
+    uncategorized_count: int = 0
+    order: List[str] = Field(default_factory=list)
+    pinned: List[str] = Field(default_factory=list)
+
+
+class ReorderBlueprintsRequest(SanitizedBaseModel):
+    ordered_ids: List[str]
+
+
+class CreateCategoryRequest(SanitizedBaseModel):
+    name: str
+
+
+class ReorderCategoriesRequest(SanitizedBaseModel):
+    categories: List[str]
+
+
+class RenameCategoryRequest(SanitizedBaseModel):
+    new_name: str
+
+
+class PatchBlueprintMetadataRequest(SanitizedBaseModel):
+    name: Optional[str] = None
+    version: Optional[str] = None
+    description: Optional[str] = None
+    category: Optional[str] = None
+    tags: Optional[List[str]] = None
+    pinned: Optional[bool] = None
+
+
+class CloneBlueprintRequest(SanitizedBaseModel):
+    id: Optional[str] = None
+    name: Optional[str] = None
+    version: Optional[str] = None
+    description: Optional[str] = None
+    category: Optional[str] = None
+    tags: Optional[List[str]] = None
+    pinned: Optional[bool] = None
+
+
+class BlueprintMetadataPatchResponse(SanitizedBaseModel):
+    blueprint: AgentArchitecture
+    raw_yaml: str
+    file_path: str
+    organization: BlueprintOrganizationResponse
+
+
+def _exc_detail(exc: Exception) -> str:
+    if isinstance(exc, KeyError) and exc.args:
+        return str(exc.args[0])
+    return str(exc)
 
 
 @router.get("", response_model=List[AgentArchitecture])
@@ -270,6 +337,67 @@ def api_list_builtin_commands() -> BuiltinCommandsCatalogResponse:
     )
 
 
+@router.get("/organization", response_model=BlueprintOrganizationResponse)
+def api_get_blueprint_organization() -> BlueprintOrganizationResponse:
+    """Return effective categories, counts, custom ordering, and pinned blueprint IDs."""
+    return BlueprintOrganizationResponse(**build_blueprint_organization_snapshot())
+
+
+@router.put("/order", response_model=BlueprintOrganizationResponse)
+def api_reorder_blueprints(req: ReorderBlueprintsRequest) -> BlueprintOrganizationResponse:
+    """Persist a custom display order for blueprints in app_config.json without rewriting YAML."""
+    try:
+        return BlueprintOrganizationResponse(**reorder_blueprints(req.ordered_ids))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=_exc_detail(exc)) from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=_exc_detail(exc)) from exc
+
+
+@router.post("/categories", response_model=BlueprintOrganizationResponse)
+def api_create_blueprint_category(req: CreateCategoryRequest) -> BlueprintOrganizationResponse:
+    """Create a managed blueprint category."""
+    try:
+        return BlueprintOrganizationResponse(**create_blueprint_category(req.name))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=_exc_detail(exc)) from exc
+    except FileExistsError as exc:
+        raise HTTPException(status_code=409, detail=_exc_detail(exc)) from exc
+
+
+@router.put("/categories/order", response_model=BlueprintOrganizationResponse)
+def api_reorder_blueprint_categories(req: ReorderCategoriesRequest) -> BlueprintOrganizationResponse:
+    """Reorder managed blueprint categories while preserving omitted entries at the end."""
+    try:
+        return BlueprintOrganizationResponse(**reorder_blueprint_categories(req.categories))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=_exc_detail(exc)) from exc
+
+
+@router.patch("/categories/{category_name}", response_model=BlueprintOrganizationResponse)
+def api_rename_blueprint_category(category_name: str, req: RenameCategoryRequest) -> BlueprintOrganizationResponse:
+    """Rename a managed or discovered category and propagate the new name to matching blueprints."""
+    try:
+        return BlueprintOrganizationResponse(**rename_blueprint_category(category_name, req.new_name))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=_exc_detail(exc)) from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=_exc_detail(exc)) from exc
+    except FileExistsError as exc:
+        raise HTTPException(status_code=409, detail=_exc_detail(exc)) from exc
+
+
+@router.delete("/categories/{category_name}", response_model=BlueprintOrganizationResponse)
+def api_delete_blueprint_category(category_name: str) -> BlueprintOrganizationResponse:
+    """Delete a category and clear metadata.category on affected blueprints without deleting them."""
+    try:
+        return BlueprintOrganizationResponse(**delete_blueprint_category(category_name))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=_exc_detail(exc)) from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=_exc_detail(exc)) from exc
+
+
 @router.get("/{architecture_id}", response_model=BlueprintWithYamlResponse)
 def api_get_blueprint(architecture_id: str) -> BlueprintWithYamlResponse:
     found = get_blueprint(architecture_id)
@@ -277,6 +405,59 @@ def api_get_blueprint(architecture_id: str) -> BlueprintWithYamlResponse:
         raise HTTPException(status_code=404, detail=f"Blueprint '{architecture_id}' not found")
     bp, raw_yaml, path = found
     return BlueprintWithYamlResponse(blueprint=bp, raw_yaml=raw_yaml, file_path=str(path))
+
+
+@router.patch("/{architecture_id}/metadata", response_model=BlueprintMetadataPatchResponse)
+def api_patch_blueprint_metadata(
+    architecture_id: str,
+    req: PatchBlueprintMetadataRequest,
+) -> BlueprintMetadataPatchResponse:
+    """Partially update blueprint metadata and/or pin state without touching YAML when only pinned changes."""
+    patch = {field: getattr(req, field) for field in req.model_fields_set}
+    try:
+        bp, raw_yaml, path, org = patch_blueprint_metadata(architecture_id, patch)
+        return BlueprintMetadataPatchResponse(
+            blueprint=bp,
+            raw_yaml=raw_yaml,
+            file_path=str(path),
+            organization=BlueprintOrganizationResponse(**org),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=_exc_detail(exc)) from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=_exc_detail(exc)) from exc
+
+
+@router.post("/{architecture_id}/clone", response_model=BlueprintMetadataPatchResponse)
+def api_clone_blueprint(
+    architecture_id: str,
+    req: CloneBlueprintRequest,
+) -> BlueprintMetadataPatchResponse:
+    """Clone an existing blueprint and insert the copy immediately after the source in custom order."""
+    try:
+        bp, raw_yaml, path, org = clone_blueprint(
+            source_id=architecture_id,
+            new_id=req.id,
+            name=req.name,
+            version=req.version,
+            description=req.description,
+            category=req.category,
+            category_provided=("category" in req.model_fields_set),
+            tags=req.tags,
+            pinned=req.pinned,
+        )
+        return BlueprintMetadataPatchResponse(
+            blueprint=bp,
+            raw_yaml=raw_yaml,
+            file_path=str(path),
+            organization=BlueprintOrganizationResponse(**org),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=_exc_detail(exc)) from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=_exc_detail(exc)) from exc
+    except FileExistsError as exc:
+        raise HTTPException(status_code=409, detail=_exc_detail(exc)) from exc
 
 
 @router.post("", response_model=BlueprintWithYamlResponse)
@@ -290,6 +471,7 @@ def api_save_blueprint(req: SaveBlueprintRequest) -> BlueprintWithYamlResponse:
         else:
             raise ValueError("Either 'blueprint' or 'raw_yaml' must be provided")
         if req.previous_id and req.previous_id != bp.metadata.id:
+            migrate_blueprint_id_in_organization(req.previous_id, bp.metadata.id)
             delete_blueprint(req.previous_id)
         return BlueprintWithYamlResponse(blueprint=bp, raw_yaml=yaml_str, file_path=str(path))
     except Exception as exc:

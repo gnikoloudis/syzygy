@@ -90,7 +90,7 @@ npm install
 Follow these 6 simple steps in the Web Studio (`http://localhost:5173`) to complete a full design-to-evaluation cycle:
 
 ### Step 1: Explore an Architecture in Tab 1 (`1. Architecture Studio`)
-1. Look at the **left sidebar** under **Architecture Blueprints**. You will see all **23 pre-built blueprints** from `blueprints/`—including:
+1. Look at the **left sidebar** under **Blueprints (`N`)**. You will see **22 git-tracked pre-built blueprints** from `blueprints/`—including:
    - **Solo Generalist Agent (Baseline)** (`solo-generalist`): 1 root agent doing everything alone.
    - **Planner -> Coder <-> Verifier (Actor-Critic Loop)** (`planner-coder-verifier`): 1 root orchestrator coordinating 3 specialized subagents.
    - **Memory-Augmented SDLC (React+Python)** (`memory-augmented-sdlc-react-python`): 3 specialized subagents with shared + private memory stores, self-contained single-box Knowledge Graph (`memory-kg` inline in `kg_memory`) + promote memory flow + `code-graph` + embedded `playwright` MCPs, and `/recall` + `/remember` skills.
@@ -99,6 +99,13 @@ Follow these 6 simple steps in the Web Studio (`http://localhost:5173`) to compl
 2. Click on **Planner -> Coder <-> Verifier**.
 3. On the **center canvas**, click any node card (for example, click **Architecture Planner (`planner`)** or **Implementation Engineer (`coder`)**).
 4. Look at the **right-hand Studio Rail (`60px` outer-right vertical icon rail)** grouped into **`Inspect`** (`Inspect`), **`Configure`** (`Roles`, `Memory`, `Cmds`, `Models`), and **`Output`** (`YAML`, `Compile`). The collapsible, drag-resizable pane (`360–780px`, default `460px`, persisted across reloads; double-click the left-edge separator to reset) opens to **`Node Inspector`**, where you can view and edit that agent's Name, Role, Model Tier, `Allow Write/Edit` checkbox, `Allow Bash/Shell` checkbox, **Memory Access**, **Assigned Slash Commands**, and System Prompt (or click **`Cmds`** on the right rail to customize built-in `/verify-setup` & `/evaluate-project` commands and author custom slash commands).
+
+### Step 1b: Organize Your Blueprint Library (Categories, Pinning, Ordering, Search & Clone)
+- **Instant Search & Filter Chips:** Filter the left sidebar instantaneously across blueprint name, ID, description, category, and tags; narrow the list via scrollable chips (`All`, `Pinned`, managed/discovered categories with total counts, and `Uncategorized`).
+- **Inline Category Manager (`Categories`):** Click **`Categories`** beside the search box to create, inline-rename (propagating to assigned `blueprints/*.yaml` files), reorder (drag-and-drop or `↑`/`↓`), or non-destructively delete categories (moving affected blueprints cleanly back to `Uncategorized`).
+- **Pinning, Drag-and-Drop & Step Reordering:** Drag blueprint cards directly between groups/headers or use **`Pin`/`Unpin`** and **`↑`/`↓`** buttons; collapse/expand category groups anytime (`hf_collapsed_blueprint_categories` persisted in `localStorage`).
+- **Edit Details & Clone Modal:** Click the sliders (**Edit details**) button on any blueprint card to update `name`, `version`, `category` (including quick inline `+ New Category`), `tags`, `description`, and `pinned` state via diff-only `PATCH /api/blueprints/{id}/metadata`, or click **`Clone Blueprint`** for a collision-free copy inserted immediately after the source.
+- **Hybrid Persistence:** Portable metadata (`category`, `tags`, `description`) lives in `blueprints/*.yaml` (compacting `category: None`), while workspace-local `categories`, `order`, and `pinned` live atomically in `.harness-data/app_config.json`—so reordering and pinning never modify preset YAML files.
 
 ### Step 2: Preview the Compiled Harness Files
 1. On the **outer-right vertical icon rail** of Tab 1, click **`Compile`** (`Compiled & Deploy`) and make sure the **`Preview Files`** sub-tab is active.

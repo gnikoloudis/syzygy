@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import os
+import tempfile
 from pathlib import Path
-from typing import Dict, Literal, Optional
+from typing import Dict, List, Literal, Optional
 from pydantic import Field
 
 from app.utils.unicode import SanitizedBaseModel, json_loads_sanitized, read_text_sanitized
@@ -80,6 +81,14 @@ class TokenPricingConfig(SanitizedBaseModel):
         return self.providers.get(cleaned) or self.providers.get(resolve_pricing_provider_id(cleaned))
 
 
+class BlueprintOrganizationConfig(SanitizedBaseModel):
+    """Sidecar organization state for blueprint categories, custom ordering, and pinned items."""
+
+    categories: List[str] = Field(default_factory=list)
+    order: List[str] = Field(default_factory=list)
+    pinned: List[str] = Field(default_factory=list)
+
+
 class AppUserConfig(SanitizedBaseModel):
     """User-configurable application settings persisted to .harness-data/app_config.json."""
 
@@ -92,14 +101,15 @@ class AppUserConfig(SanitizedBaseModel):
         description="When True, locks the target harness across the Studio until explicitly unlocked.",
     )
     token_pricing: TokenPricingConfig = Field(default_factory=TokenPricingConfig)
+    blueprint_organization: BlueprintOrganizationConfig = Field(default_factory=BlueprintOrganizationConfig)
 
 
 def get_app_config() -> AppUserConfig:
-    """Load persisted AppUserConfig from .harness-data/app_config.json (creating defaults if absent)."""
-    ensure_directories()
-    if APP_CONFIG_PATH.exists():
+    """Load persisted AppUserConfig from APP_CONFIG_PATH (creating defaults if absent)."""
+    config_path = APP_CONFIG_PATH
+    if config_path.exists():
         try:
-            raw = json_loads_sanitized(read_text_sanitized(APP_CONFIG_PATH))
+            raw = json_loads_sanitized(read_text_sanitized(config_path))
             cfg = AppUserConfig.model_validate(raw)
             # Ensure built-in providers always exist even if older config omitted one
             defaults = build_default_provider_pricing()
@@ -112,16 +122,48 @@ def get_app_config() -> AppUserConfig:
             return cfg
         except Exception:
             pass
-    default_cfg = AppUserConfig()
-    APP_CONFIG_PATH.write_text(default_cfg.model_dump_json(indent=2), encoding="utf-8")
-    return default_cfg
+    return save_app_config(AppUserConfig())
 
 
 def save_app_config(cfg: AppUserConfig) -> AppUserConfig:
-    """Persist AppUserConfig to .harness-data/app_config.json."""
-    ensure_directories()
-    APP_CONFIG_PATH.write_text(cfg.model_dump_json(indent=2), encoding="utf-8")
+    """Persist AppUserConfig atomically to APP_CONFIG_PATH."""
+    config_path = APP_CONFIG_PATH
+    config_path.parent.mkdir(parents=True, exist_ok=True)
+    content = cfg.model_dump_json(indent=2)
+    tmp_name: Optional[str] = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=config_path.parent,
+            prefix=f".{config_path.stem}.",
+            suffix=".tmp",
+            delete=False,
+        ) as tmp_file:
+            tmp_name = tmp_file.name
+            tmp_file.write(content)
+            tmp_file.flush()
+        os.replace(tmp_name, config_path)
+    except Exception:
+        if tmp_name and os.path.exists(tmp_name):
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+        raise
     return cfg
+
+
+def get_blueprint_organization_config() -> BlueprintOrganizationConfig:
+    """Load persisted BlueprintOrganizationConfig from APP_CONFIG_PATH."""
+    return get_app_config().blueprint_organization
+
+
+def save_blueprint_organization_config(org: BlueprintOrganizationConfig) -> BlueprintOrganizationConfig:
+    """Persist BlueprintOrganizationConfig inside APP_CONFIG_PATH without altering other settings."""
+    cfg = get_app_config()
+    cfg.blueprint_organization = org
+    return save_app_config(cfg).blueprint_organization
 
 
 def reset_app_token_pricing() -> AppUserConfig:
