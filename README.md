@@ -7,15 +7,15 @@
 <p><strong>Design multi-agent architectures visually or in YAML. Compile with dual-mode guardrails across Claude Code, Antigravity, OpenCode v1, and OpenCode v2. Benchmark, compare A/B, and evolve specs automatically.</strong></p>
 
 <p>
-  <a href="https://github.com/gnikoloudis/syzygy-harness/releases/tag/v1.0.0"><img src="https://img.shields.io/badge/Release-v1.0.0-38bdf8.svg?style=flat-square" alt="Release v1.0.0" /></a>
+  <a href="https://github.com/gnikoloudis/syzygy/releases/tag/v1.0.0"><img src="https://img.shields.io/badge/Release-v1.0.0-38bdf8.svg?style=flat-square" alt="Release v1.0.0" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-10b981.svg?style=flat-square" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/Python-%3E%3D3.10-3776ab.svg?style=flat-square&logo=python&logoColor=white" alt="Python >=3.10" />
   <img src="https://img.shields.io/badge/FastAPI-Pydantic%20v2-009688.svg?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI + Pydantic v2" />
   <img src="https://img.shields.io/badge/React%2018-React%20Flow%2012-61dafb.svg?style=flat-square&logo=react&logoColor=black" alt="React 18 + React Flow" />
   <img src="https://img.shields.io/badge/FastMCP-21%20Tools-a855f7.svg?style=flat-square" alt="FastMCP 21 Tools" />
-  <a href="https://github.com/gnikoloudis/syzygy-harness/stargazers"><img src="https://img.shields.io/github/stars/gnikoloudis/syzygy-harness?style=flat-square&color=f59e0b" alt="GitHub Stars" /></a>
-  <a href="https://github.com/gnikoloudis/syzygy-harness/issues"><img src="https://img.shields.io/github/issues/gnikoloudis/syzygy-harness?style=flat-square&color=ef4444" alt="GitHub Issues" /></a>
-  <a href="https://github.com/gnikoloudis/syzygy-harness/commits/main"><img src="https://img.shields.io/github/last-commit/gnikoloudis/syzygy-harness?style=flat-square&color=6366f1" alt="Last Commit" /></a>
+  <a href="https://github.com/gnikoloudis/syzygy/stargazers"><img src="https://img.shields.io/github/stars/gnikoloudis/syzygy?style=flat-square&color=f59e0b" alt="GitHub Stars" /></a>
+  <a href="https://github.com/gnikoloudis/syzygy/issues"><img src="https://img.shields.io/github/issues/gnikoloudis/syzygy?style=flat-square&color=ef4444" alt="GitHub Issues" /></a>
+  <a href="https://github.com/gnikoloudis/syzygy/commits/main"><img src="https://img.shields.io/github/last-commit/gnikoloudis/syzygy?style=flat-square&color=6366f1" alt="Last Commit" /></a>
 </p>
 
 <p>
@@ -178,8 +178,8 @@ Already have agents configured in an existing repository? Syzygy Harness include
 ### 1. Clone & Install
 
 ```bash
-git clone https://github.com/gnikoloudis/syzygy-harness.git
-cd syzygy-harness
+git clone https://github.com/gnikoloudis/syzygy.git
+cd syzygy
 ```
 
 **Backend Setup — Windows (PowerShell):**

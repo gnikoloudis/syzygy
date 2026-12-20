@@ -1,4 +1,4 @@
-> **Note:** HarnessForge has been renamed to **Syzygy Harness** (`gnikoloudis/syzygy-harness`).
+> **Note:** HarnessForge has been renamed to **Syzygy Harness** (`gnikoloudis/syzygy`).
 
 # HarnessForge v1.0.0 Release Notes
 

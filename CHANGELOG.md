@@ -8,8 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
-- **Project Rename: HarnessForge → Syzygy Harness (`gnikoloudis/harnessforge` → `gnikoloudis/syzygy-harness`)**:
-  - Updated package metadata (`backend/pyproject.toml` `name = "syzygy-harness"` with `[project.urls]` pointing to `https://github.com/gnikoloudis/syzygy-harness`; `frontend/package.json` `name = "syzygy-harness-studio"`).
+- **Project Rename: HarnessForge → Syzygy Harness (`gnikoloudis/harnessforge` → `gnikoloudis/syzygy`)**:
+  - Updated package metadata (`backend/pyproject.toml` `name = "syzygy-harness"` with `[project.urls]` pointing to `https://github.com/gnikoloudis/syzygy`; `frontend/package.json` `name = "syzygy-harness-studio"`).
   - Registered dual CLI entrypoints (`syzygy-harness`, `syzygy-harness-mcp`) alongside backward-compatible legacy aliases (`harnessforge`, `harnessforge-mcp`, `task-outcome-mcp`).
   - Updated FastAPI title & `/api/health` (`"service": "syzygy-harness"`), Typer CLI branding, FastMCP server identity (`MCPServer("syzygy-harness")`, preserving 21 tools and 13 `MCP_PRESETS`), `AntigravityAdapter._known_longest_mcp_tool` matching (`harnessforge`, `syzygy-harness`, `syzygy_harness`, preserving `"harnessforge-telemetry"`), and Studio UI/launcher branding (`index.html`, `AppHeader.tsx`, `UserGuideDrawer.tsx`, `ImportDirectoryModal.tsx`, `start_studio.bat`).
   - Updated default `api_version` on `AgentArchitecture` and `TaskSpec` (and MCP builders) from `"harnessforge/v1"` to `"syzygy-harness/v1"` while keeping `"harnessforge/v1"` accepted on load; updated `BlueprintMetadata.author` default to `"Syzygy Harness User"`.
@@ -159,5 +159,5 @@ Initial public release of **HarnessForge** — a local-first Multi-Harness Agent
 - **Documentation & Visual Assets**: Added [`docs/NON_TECHNICAL_USER_MANUAL.md`](docs/NON_TECHNICAL_USER_MANUAL.md), [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md), CSP-clean hero banner ([`docs/assets/banner.svg`](docs/assets/banner.svg)), Studio screenshots, and MIT [`LICENSE`](LICENSE).
 - **18 Git-Tracked Blueprints & 9 Benchmark Tasks**: Includes `memory-augmented-sdlc.yaml` alongside SDLC, TBA, consulting, security triage, financial analysis, TDD, and solo/swarm templates, plus 9 benchmark tasks in `tasks/*.yaml` backed by 8 starter repos in `tasks/sample_repos/` and 113 passing `pytest` tests.
 
-[Unreleased]: https://github.com/gnikoloudis/syzygy-harness/compare/v1.0.0...HEAD
-[1.0.0]: https://github.com/gnikoloudis/syzygy-harness/releases/tag/v1.0.0
+[Unreleased]: https://github.com/gnikoloudis/syzygy/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/gnikoloudis/syzygy/releases/tag/v1.0.0

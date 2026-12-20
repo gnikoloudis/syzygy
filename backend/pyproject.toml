@@ -27,9 +27,9 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/gnikoloudis/syzygy-harness"
-Repository = "https://github.com/gnikoloudis/syzygy-harness"
-Issues = "https://github.com/gnikoloudis/syzygy-harness/issues"
+Homepage = "https://github.com/gnikoloudis/syzygy"
+Repository = "https://github.com/gnikoloudis/syzygy"
+Issues = "https://github.com/gnikoloudis/syzygy/issues"
 
 [project.scripts]
 syzygy-harness = "app.cli:app"
