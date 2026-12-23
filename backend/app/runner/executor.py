@@ -1507,6 +1507,10 @@ async def _execute_headless_or_simulated_run(
             git_diff=git_diff,
             changed_files=changed_files,
         )
+        try:
+            format_run_plain_text_log(run_id)
+        except Exception:
+            pass
 
         if auto_evaluate_callback:
             await auto_evaluate_callback(run_id)
@@ -1530,6 +1534,10 @@ async def _execute_headless_or_simulated_run(
                 message=f"Run failed: {err_detail}",
             )
         )
+        try:
+            format_run_plain_text_log(run_id)
+        except Exception:
+            pass
     finally:
         with _run_registry_lock:
             _active_tasks.pop(run_id, None)
@@ -1676,6 +1684,10 @@ def stop_active_run(run_id: str) -> bool:
             message="Run stopped by user.",
         )
     )
+    try:
+        format_run_plain_text_log(run_id)
+    except Exception:
+        pass
     return True
 
 
@@ -1732,6 +1744,23 @@ def format_run_plain_text_log(run_id: str) -> str:
         return f"Run '{run_id}' not found."
 
     raw_events = list_telemetry_events(run_id)
+    # Guard empty sandbox_path before Path(...): Path("") resolves to CWD and would read/leak execution.log in repo root or backend/.
+    raw_sandbox = (run.sandbox_path or "").strip()
+    sandbox_dir = Path(raw_sandbox) if raw_sandbox else None
+    if sandbox_dir is not None and sandbox_dir.is_dir():
+        try:
+            from app.runner.transcript_parsers import collect_unseen_local_telemetry
+
+            unseen = collect_unseen_local_telemetry(
+                run_id,
+                sandbox_dir,
+                raw_events,
+                architecture_id=run.architecture_id,
+            )
+            if unseen:
+                raw_events = sorted([*raw_events, *unseen], key=lambda ev: ev.timestamp or "")
+        except Exception:
+            pass
     events = coalesce_events_for_display(raw_events)
 
     lines = [
@@ -1769,10 +1798,9 @@ def format_run_plain_text_log(run_id: str) -> str:
         lines.append(f"[ERROR] {run.error_message}")
 
     log_text = sanitize_surrogates("\n".join(lines))
-    try:
-        sandbox_dir = Path(run.sandbox_path)
-        if sandbox_dir.exists():
+    if sandbox_dir is not None and sandbox_dir.is_dir():
+        try:
             (sandbox_dir / "execution.log").write_text(log_text, encoding="utf-8")
-    except Exception:
-        pass
+        except Exception:
+            pass
     return log_text

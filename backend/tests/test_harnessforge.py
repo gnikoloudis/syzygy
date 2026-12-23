@@ -534,10 +534,86 @@ def test_issue_4_mcp_server_assignments_and_three_harness_examples():
     assert "enable_mcp_tools: true" in agy_files[".agents/plugins/mcp-antigravity-fullstack-studio/agents/codebase_architect.md"]
     assert "enable_mcp_tools: false" in agy_files[".agents/plugins/mcp-antigravity-fullstack-studio/agents/qa_verifier.md"]
 
-    # 2. Claude Code example
-    cc_tuple = get_blueprint("mcp-claude-code-security-ops")
-    assert cc_tuple is not None
-    cc_comp = compile_architecture(cc_tuple[0], harness="claude_code", run_id="mcp-cc-test")
+    # 2. Claude Code example (inline fixture; blueprints/mcp-claude-code-security-ops.yaml intentionally removed)
+    from app.schemas.blueprint import (
+        AgentArchitecture,
+        AgentPermissions,
+        BlueprintMetadata,
+        MCPServerSpec,
+        OrchestratorSpec,
+        SubagentSpec,
+        TopologyEdge,
+        TopologySpec,
+    )
+
+    cc_bp = AgentArchitecture(
+        metadata=BlueprintMetadata(
+            id="mcp-claude-code-security-ops",
+            name="Security Ops (Claude Code MCP Fixture)",
+            version="1.0.0",
+            description="Inline fixture covering Claude Code per-agent MCP server assignments.",
+        ),
+        orchestrator=OrchestratorSpec(
+            id="secops_lead",
+            name="SecOps Lead",
+            role="Coordinates Sentry triage and GitHub security review.",
+            model="reasoning",
+            system_prompt="Delegate triage to sentry_triager and review to security_reviewer.",
+            tools=["read", "grep", "subagent"],
+            mcp_servers=["filesystem"],
+            permissions=AgentPermissions(allow_shell=False, allow_write=False, allow_network=False),
+        ),
+        subagents=[
+            SubagentSpec(
+                id="sentry_triager",
+                name="Sentry Triager",
+                role="Investigates Sentry alerts.",
+                model="fast",
+                system_prompt="Use Sentry MCP to triage incidents.",
+                tools=["read"],
+                mcp_servers=["sentry"],
+                permissions=AgentPermissions(allow_shell=False, allow_write=False, allow_network=True),
+            ),
+            SubagentSpec(
+                id="security_reviewer",
+                name="Security Reviewer",
+                role="Audits GitHub PRs and repositories.",
+                model="reasoning",
+                system_prompt="Use GitHub MCP to review security findings.",
+                tools=["read", "grep"],
+                mcp_servers=["github"],
+                permissions=AgentPermissions(allow_shell=False, allow_write=False, allow_network=True),
+            ),
+        ],
+        mcp_servers=[
+            MCPServerSpec(
+                id="github",
+                transport="stdio",
+                command="npx",
+                args=["-y", "@modelcontextprotocol/server-github"],
+            ),
+            MCPServerSpec(
+                id="sentry",
+                transport="sse",
+                url="https://mcp.sentry.example/sse",
+            ),
+            MCPServerSpec(
+                id="filesystem",
+                transport="stdio",
+                command="npx",
+                args=["-y", "@modelcontextprotocol/server-filesystem", "."],
+            ),
+        ],
+        topology=TopologySpec(
+            pattern="orchestrator-workers",
+            entry_node="secops_lead",
+            edges=[
+                TopologyEdge(id="e1", source="secops_lead", target="sentry_triager", order=1, required=True),
+                TopologyEdge(id="e2", source="secops_lead", target="security_reviewer", order=2, required=True),
+            ],
+        ),
+    )
+    cc_comp = compile_architecture(cc_bp, harness="claude_code", run_id="mcp-cc-test")
     cc_files = {f.relative_path: f.content for f in cc_comp.files}
     assert ".mcp.json" in cc_files
     cc_mcp = json.loads(cc_files[".mcp.json"])["mcpServers"]

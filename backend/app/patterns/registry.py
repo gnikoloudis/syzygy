@@ -714,10 +714,10 @@ def build_blueprint_from_pattern(
             ),
         ]
         edges = [
-            TopologyEdge(id="e_p1_p2", source="peer_1", target="peer_2", condition="Direct Peer Handoff", order=1, required=True, max_loops=min(20, cfg.max_peer_handoffs), edge_type="peer"),
-            TopologyEdge(id="e_p2_p1", source="peer_2", target="peer_1", condition="Direct Peer Return", order=2, required=False, max_loops=min(20, cfg.max_peer_handoffs), edge_type="peer"),
-            TopologyEdge(id="e_p2_p3", source="peer_2", target="peer_3", condition="Direct Peer Handoff", order=3, required=True, max_loops=min(20, cfg.max_peer_handoffs), edge_type="peer"),
-            TopologyEdge(id="e_p3_p1", source="peer_3", target="peer_1", condition="Shared Blackboard Sync", order=4, required=False, max_loops=min(20, cfg.max_peer_handoffs), edge_type="peer"),
+            TopologyEdge(id="e_p1_p2", source="peer_1", target="peer_2", condition="Direct Peer Handoff", order=1, required=True, max_loops=min(100, cfg.max_peer_handoffs), edge_type="peer"),
+            TopologyEdge(id="e_p2_p1", source="peer_2", target="peer_1", condition="Direct Peer Return", order=2, required=False, max_loops=min(100, cfg.max_peer_handoffs), edge_type="peer"),
+            TopologyEdge(id="e_p2_p3", source="peer_2", target="peer_3", condition="Direct Peer Handoff", order=3, required=True, max_loops=min(100, cfg.max_peer_handoffs), edge_type="peer"),
+            TopologyEdge(id="e_p3_p1", source="peer_3", target="peer_1", condition="Shared Blackboard Sync", order=4, required=False, max_loops=min(100, cfg.max_peer_handoffs), edge_type="peer"),
         ]
         layout_nodes = {
             "peer_1": NodePosition(x=360, y=50),
@@ -1068,7 +1068,7 @@ def _rewire_existing_agents_for_pattern(
 
         elif pdef.id == "swarm-p2p":
             ring = [orch_id, *[s.id for s in sa_list]]
-            max_p = min(20, cfg.max_peer_handoffs)
+            max_p = min(100, cfg.max_peer_handoffs)
             for idx in range(len(ring) - 1):
                 a, b = ring[idx], ring[idx + 1]
                 workflow_edges.append(

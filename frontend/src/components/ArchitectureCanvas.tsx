@@ -941,12 +941,13 @@ export const ArchitectureCanvas: React.FC<Props> = ({
     // 4. Hooks
     blueprint.hooks.forEach((hk, idx) => {
       const pos = getNodePosition("hook", hk.id, { x: 680, y: 40 + idx * 140 });
+      const displayName = hk.name?.trim() || "";
       flowNodes.push({
         id: makeCanvasNodeKey("hook", hk.id),
         type: "architectureNode",
         position: pos,
         data: {
-          label: hk.id,
+          label: displayName && displayName !== hk.id ? `${displayName} (${hk.id})` : hk.id,
           nodeType: "hook",
           subtitle: `[${hk.event}] ${hk.matcher} -> ${hk.action.toUpperCase()}`,
           isActive: false,

@@ -797,24 +797,29 @@ def test_f2_scoped_file_memory_write_edit_permissions_and_importer(tmp_path: Pat
         assert planner_cfg["permission"]["write"] == {
             "*": "deny",
             ".harness-eval/memory/planner/scratch.md": "allow",
+            "**/.harness-eval/memory/planner/scratch.md": "allow",
         }
         assert planner_cfg["permission"]["edit"] == {
             "*": "deny",
             ".harness-eval/memory/planner/scratch.md": "allow",
+            "**/.harness-eval/memory/planner/scratch.md": "allow",
         }
 
         coder_cfg = oc_json["agent"]["coder"]
         assert coder_cfg["permission"]["write"] == {
             "*": "allow",
             ".harness-eval/memory/project_memory.md": "deny",
+            "**/.harness-eval/memory/project_memory.md": "deny",
         }
         assert oc_json["permission"]["write"] == {
             "*": "deny",
             ".harness-eval/memory/session_notes.json": "allow",
+            "**/.harness-eval/memory/session_notes.json": "allow",
         }
         assert oc_json["permission"]["edit"] == {
             "*": "deny",
             ".harness-eval/memory/session_notes.json": "allow",
+            "**/.harness-eval/memory/session_notes.json": "allow",
         }
 
     # Verify hook_runner.py runtime alignment for active planner

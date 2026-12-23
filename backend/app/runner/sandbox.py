@@ -29,6 +29,7 @@ HARNESS_GENERATED_EXCLUDES = [
     "opencode.json",
     ".opencode/",
     ".harness-eval/",
+    "execution.log",
     "__pycache__/",
     ".pytest_cache/",
 ]

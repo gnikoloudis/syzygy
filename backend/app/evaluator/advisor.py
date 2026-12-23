@@ -174,6 +174,12 @@ def evaluate_completed_run(run_id: str) -> EvaluationReport:
         changed_files=changed_files,
         evaluation=report,
     )
+    try:
+        from app.runner.executor import format_run_plain_text_log
+
+        format_run_plain_text_log(run_id)
+    except Exception:
+        pass
     return report
 
 

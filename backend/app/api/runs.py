@@ -389,6 +389,10 @@ async def api_evaluate_deployed_directory(req: EvaluateDirectoryRequest) -> RunR
                 )
 
         await asyncio.to_thread(evaluate_completed_run, run_id)
+        try:
+            format_run_plain_text_log(run_id)
+        except Exception:
+            pass
         evaluated_run = get_run(run_id)
         assert evaluated_run is not None
         return evaluated_run
@@ -415,6 +419,10 @@ async def api_complete_interactive_run(run_id: str) -> RunRecordSchema:
         )
     )
     await asyncio.to_thread(evaluate_completed_run, run_id)
+    try:
+        format_run_plain_text_log(run_id)
+    except Exception:
+        pass
     updated = get_run(run_id)
     assert updated is not None
     return updated

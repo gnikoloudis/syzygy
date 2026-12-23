@@ -380,6 +380,25 @@ def emit_telemetry(config: dict, event_payload: dict) -> None:
     except Exception:
         pass
 
+    try:
+        # Share TELEMETRY_LOG.parent so plugin-nested Antigravity hooks mirror into root .harness-eval/execution.log when present.
+        exec_log = TELEMETRY_LOG.parent / "execution.log"
+        exec_log.parent.mkdir(parents=True, exist_ok=True)
+        ts_raw = str(clean_payload.get("timestamp") or "")
+        ts_short = ts_raw[11:19] if len(ts_raw) >= 19 else ts_raw
+        agent_id = str(clean_payload.get("agent_id") or "unknown")
+        ev_type = str(clean_payload.get("event_type") or "Event")
+        tool_name = str(clean_payload.get("tool_name") or "").strip()
+        tool_tag = f" [Tool: {tool_name}]" if tool_name else ""
+        msg_one_line = " ".join(str(clean_payload.get("message") or "").splitlines()).strip()
+        if len(msg_one_line) > 300:
+            msg_one_line = msg_one_line[:297] + "..."
+        log_line = f"[{ts_short}] [@{agent_id}] [{ev_type}]{tool_tag} {msg_one_line}".rstrip() + "\\n"
+        with exec_log.open("a", encoding="utf-8", errors="replace") as lf:
+            lf.write(log_line)
+    except Exception:
+        pass
+
     server_url = config.get("server_url")
     run_id = config.get("run_id")
     if not server_url or not run_id or run_id == "preview-run":

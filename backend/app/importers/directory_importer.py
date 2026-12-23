@@ -861,7 +861,7 @@ def _parse_routing_contract_markdown(raw_md: str, harness: str) -> Dict[str, Any
                     condition=cond or "Always",
                     order=order,
                     required=req,
-                    max_loops=max(1, min(20, max_loops)),
+                    max_loops=max(1, min(100, max_loops)),
                     edge_type=etype if etype in ("handoff", "return", "loopback", "peer", "gate_pass", "gate_escalate", "artifact", "tool_signal") else "handoff",  # type: ignore[arg-type]
                     artifact_schema=schema,
                 )
@@ -958,27 +958,48 @@ def _parse_routing_contract_markdown(raw_md: str, harness: str) -> Dict[str, Any
     # Section 6: Hooks
     sec6 = sections.get("6", "")
     if sec6:
-        hk_re = re.compile(
+        # Match legacy unnamed format before named format so **`id`** (`event` never mis-matches.
+        hk_legacy_re = re.compile(
             r"^-\s+\*\*`([^`]+)`\*\*\s*\(`([^`]+)`\s+matching\s+`(.+?)`\s+on\s+`([^`]+)`\s*->\s*`([^`]+)`\):\s*(.*)$"
         )
+        hk_named_re = re.compile(
+            r"^-\s+\*\*(.+?)\*\*\s+\(`([^`]+)`\)\s*\(`([^`]+)`\s+matching\s+`(.+?)`\s+on\s+`([^`]+)`\s*->\s*`([^`]+)`\):\s*(.*)$"
+        )
         for line in sec6.splitlines():
-            m_h = hk_re.match(line.strip())
-            if not m_h:
-                continue
-            ev = m_h.group(2).strip()
-            act = m_h.group(5).strip()
+            stripped = line.strip()
+            m_legacy = hk_legacy_re.match(stripped)
+            if m_legacy:
+                hk_name = ""
+                hk_id = m_legacy.group(1).strip()
+                ev = m_legacy.group(2).strip()
+                matcher = m_legacy.group(3).strip()
+                target_agent = m_legacy.group(4).strip()
+                act = m_legacy.group(5).strip()
+                message = m_legacy.group(6).strip()
+            else:
+                m_named = hk_named_re.match(stripped)
+                if not m_named:
+                    continue
+                hk_name = m_named.group(1).strip()
+                hk_id = m_named.group(2).strip()
+                ev = m_named.group(3).strip()
+                matcher = m_named.group(4).strip()
+                target_agent = m_named.group(5).strip()
+                act = m_named.group(6).strip()
+                message = m_named.group(7).strip()
             if ev not in ("PreToolUse", "PostToolUse", "SubagentStop", "Stop", "UserPromptSubmit"):
                 ev = "PreToolUse"
             if act not in ("allow", "block", "run_command", "warn"):
                 act = "block"
             result["hooks"].append(
                 HookSpec(
-                    id=m_h.group(1).strip(),
+                    id=hk_id,
+                    name=hk_name,
                     event=ev,  # type: ignore[arg-type]
-                    matcher=m_h.group(3).strip(),
-                    target_agent=m_h.group(4).strip(),
+                    matcher=matcher,
+                    target_agent=target_agent,
                     action=act,  # type: ignore[arg-type]
-                    message=m_h.group(6).strip() or "Action blocked by architecture guardrail hook.",
+                    message=message or "Action blocked by architecture guardrail hook.",
                 )
             )
 

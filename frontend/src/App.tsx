@@ -46,6 +46,7 @@ import { BlueprintSidebar } from "./components/BlueprintSidebar";
 import { CommandsManagerPanel } from "./components/CommandsManagerPanel";
 import { CreateAgentModal } from "./components/CreateAgentModal";
 import { ImportDirectoryModal } from "./components/ImportDirectoryModal";
+import { MaxLoopsComboInput } from "./components/MaxLoopsComboInput";
 import { MemoryManagerPanel, MemoryStoreEditorCard } from "./components/MemoryManagerPanel";
 import { PatternConfigPanel } from "./components/PatternConfigPanel";
 import { RolesManagerPanel } from "./components/RolesManagerPanel";
@@ -97,6 +98,12 @@ import {
   getSafeMcpLayoutKey,
   moveIndependentMcpToEmbedded,
 } from "./utils/mcpScope";
+import {
+  getNextDefaultGuardrail,
+  humanizeGuardrailId,
+  renameGuardrailInBlueprint,
+  toGuardrailKebabId,
+} from "./utils/guardrails";
 import {
   blueprintHasMemoryConfig,
   createDefaultMemoryStore,
@@ -1145,13 +1152,14 @@ export default function App() {
 
   const handleAddGuardrailHook = () => {
     if (!selectedBlueprint) return;
-    const newId = `hook_guard_${selectedBlueprint.hooks.length + 1}`;
+    const { name: newName, id: newId } = getNextDefaultGuardrail(selectedBlueprint);
     const updated: AgentArchitecture = {
       ...selectedBlueprint,
       hooks: [
         ...selectedBlueprint.hooks,
         {
           id: newId,
+          name: newName,
           event: "PreToolUse",
           matcher: "Write|Edit",
           target_agent: "root_orchestrator",
@@ -1162,7 +1170,7 @@ export default function App() {
       visual_layout: {
         nodes: {
           ...selectedBlueprint.visual_layout.nodes,
-          [newId]: { x: 680, y: 60 + selectedBlueprint.hooks.length * 140 },
+          [makeCanvasNodeKey("hook", newId)]: { x: 680, y: 60 + selectedBlueprint.hooks.length * 140 },
         },
       },
     };
@@ -3796,11 +3804,21 @@ export default function App() {
                     </div>
                   )}
 
-                  {selectedHook && (
+                  {selectedHook && (() => {
+                    const hookName = selectedHook.name ?? "";
+                    const hookNameTrimmed = hookName.trim();
+                    const hookDerivedSlug = hookNameTrimmed ? toGuardrailKebabId(hookNameTrimmed) : "";
+                    const hookEmptySlug = Boolean(hookNameTrimmed && !hookDerivedSlug);
+                    const hookCollided = Boolean(
+                      hookDerivedSlug &&
+                        selectedHook.id !== hookDerivedSlug &&
+                        selectedHook.id.startsWith(`${hookDerivedSlug}-`)
+                    );
+                    return (
                     <div className="space-y-3">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold uppercase tracking-wider text-amber-400">
-                          Lifecycle Guardrail Hook: {selectedHook.id}
+                          Lifecycle Guardrail Hook: {hookNameTrimmed || selectedHook.id}
                         </span>
                         <button
                           onClick={() => {
@@ -3830,6 +3848,51 @@ export default function App() {
                         >
                           <Trash2 className="w-3.5 h-3.5" /> Remove
                         </button>
+                      </div>
+                      <div className="space-y-2">
+                        <div>
+                          <label className="block text-slate-400 mb-1">Guardrail Name</label>
+                          {/* Omit key={selectedHook.id}: auto-deriving the ID per keystroke must not remount the input and drop focus. */}
+                          <input
+                            type="text"
+                            value={hookName}
+                            placeholder={humanizeGuardrailId(selectedHook.id)}
+                            onChange={(e) => {
+                              const result = renameGuardrailInBlueprint(
+                                selectedBlueprint,
+                                selectedHook.id,
+                                e.target.value
+                              );
+                              handleCanvasBlueprintChange(result.blueprint);
+                              if (result.nextId !== selectedHook.id) {
+                                setSelectedNodeId(makeCanvasNodeKey("hook", result.nextId));
+                              }
+                            }}
+                            className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5"
+                          />
+                          {hookEmptySlug && (
+                            <p className="text-[10px] text-amber-300/90 mt-1">
+                              Enter letters or numbers to generate a kebab-case ID (keeping &apos;{selectedHook.id}&apos;).
+                            </p>
+                          )}
+                        </div>
+                        <div>
+                          <label className="block text-slate-400 mb-1">
+                            Guardrail ID (auto kebab-case)
+                          </label>
+                          <div className="w-full bg-slate-950/70 border border-slate-800/90 rounded-lg px-2.5 py-1.5 select-all font-mono text-[11px] text-amber-300">
+                            {selectedHook.id}
+                          </div>
+                          {hookCollided ? (
+                            <p className="text-[10px] text-slate-400 mt-1">
+                              Auto-suffixed from &apos;{hookDerivedSlug}&apos; to keep the ID unique.
+                            </p>
+                          ) : !hookNameTrimmed ? (
+                            <p className="text-[10px] text-slate-500 mt-1">
+                              Keeping existing ID until a guardrail name is entered.
+                            </p>
+                          ) : null}
+                        </div>
                       </div>
                       <div className="grid grid-cols-2 gap-2">
                         <div>
@@ -3936,7 +3999,8 @@ export default function App() {
                         />
                       </div>
                     </div>
-                  )}
+                    );
+                  })()}
 
                   {selectedMcpServer && (
                     <div className="space-y-3">
@@ -4740,27 +4804,21 @@ export default function App() {
                                         </option>
                                       ))}
                                     </select>
-                                    <select
+                                    <MaxLoopsComboInput
                                       value={edge.max_loops}
-                                      onChange={(e) =>
+                                      min={1}
+                                      max={100}
+                                      onChange={(nextLoops) =>
                                         commitEdges(
                                           workflowEdges.map((ed) =>
                                             ed.id === edge.id
-                                              ? { ...ed, max_loops: Number(e.target.value) }
+                                              ? { ...ed, max_loops: nextLoops }
                                               : ed
                                           ),
                                           skillEdges
                                         )
                                       }
-                                      className="bg-slate-900 border border-slate-800 rounded px-1.5 py-0.5 text-[10px] text-slate-300"
-                                      title="Max retry loops along this edge"
-                                    >
-                                      {[1, 2, 3, 5, 8, 10].map((n) => (
-                                        <option key={n} value={n}>
-                                          ≤{n}x
-                                        </option>
-                                      ))}
-                                    </select>
+                                    />
                                     <input
                                       value={edge.condition}
                                       onChange={(e) =>

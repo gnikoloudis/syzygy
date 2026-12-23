@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import math
 import re
+import unicodedata
 from pathlib import Path, PurePosixPath
 from typing import Any, Dict, List, Literal, Optional, Tuple
 from pydantic import Field, field_validator, model_validator
@@ -930,8 +931,25 @@ class CommandSpec(SanitizedBaseModel):
         return value
 
 
+def slugify_guardrail_id(raw: str) -> str:
+    """Normalize a human-readable guardrail name into a kebab-case identifier."""
+    text = unicodedata.normalize("NFKD", str(raw or ""))
+    text = "".join(ch for ch in text if not unicodedata.combining(ch))
+    # Split camelCase and acronym boundaries before lowercasing (e.g. HTTPSProxyGuard -> https-proxy-guard).
+    text = re.sub(r"([a-z0-9])([A-Z])", r"\1-\2", text)
+    text = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1-\2", text)
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+
+
 class HookSpec(SanitizedBaseModel):
-    id: str = Field(..., description="Unique hook rule ID")
+    id: str = Field(
+        default="",
+        description="Unique hook rule ID (auto-derived in kebab-case from name when omitted)",
+    )
+    name: str = Field(
+        default="",
+        description="Human-readable guardrail hook name",
+    )
     event: Literal["PreToolUse", "PostToolUse", "SubagentStop", "Stop", "UserPromptSubmit"] = Field(
         default="PreToolUse"
     )
@@ -952,6 +970,28 @@ class HookSpec(SanitizedBaseModel):
         default="Action blocked by architecture guardrail hook.",
         description="Message returned to the agent when blocked or warned",
     )
+
+    @field_validator("id", "name", mode="before")
+    @classmethod
+    def _coerce_and_strip_text(cls, v: Any) -> str:
+        if v is None:
+            return ""
+        return str(v).strip()
+
+    @model_validator(mode="after")
+    def _resolve_id_from_name(self) -> "HookSpec":
+        if self.id:
+            # Preserve explicit/legacy IDs verbatim (e.g. snake_case IDs in existing blueprints).
+            return self
+        if self.name:
+            derived = slugify_guardrail_id(self.name)
+            if not derived:
+                raise ValueError(
+                    "HookSpec 'name' must contain letters or digits to derive a kebab-case 'id'."
+                )
+            self.id = derived
+            return self
+        raise ValueError("HookSpec requires a non-empty 'id' or 'name'.")
 
 
 class PatternConfig(SanitizedBaseModel):
@@ -1086,7 +1126,7 @@ class TopologyEdge(SanitizedBaseModel):
     max_loops: int = Field(
         default=1,
         ge=1,
-        le=20,
+        le=100,
         description="Max allowed cyclic transitions along this edge (for Critic->Coder retry loops)",
     )
     edge_type: EdgeType = Field(
@@ -1436,6 +1476,16 @@ class AgentArchitecture(SanitizedBaseModel):
                 raise ValueError(f"Duplicate memory flow id '{fl_id}' in blueprint memory_flows.")
             seen_flows.add(fl_id)
             fl.id = fl_id
+
+        seen_hooks: set[str] = set()
+        for hk in self.hooks:
+            hk_id = (hk.id or "").strip()
+            if not hk_id:
+                raise ValueError("Hook id must be non-empty.")
+            if hk_id in seen_hooks:
+                raise ValueError(f"Duplicate hook id '{hk_id}' in blueprint hooks.")
+            seen_hooks.add(hk_id)
+            hk.id = hk_id
 
         deduped_commands: List[CommandSpec] = []
         seen_commands: set[str] = set()

@@ -199,6 +199,7 @@ export interface ResolvedCommand {
 
 export interface HookSpec {
   id: string;
+  name?: string;
   event: "PreToolUse" | "PostToolUse" | "SubagentStop" | "Stop" | "UserPromptSubmit";
   matcher: string;
   target_agent: string;

@@ -1534,6 +1534,7 @@ def render_agent_memory_access_markdown(
     has_readonly = False
     has_rw_shared = False
     scoped_rw_rules: List[str] = []
+    required_persist_paths: List[str] = []
     has_obsidian_binding = False
     for b in bindings:
         mode_badge = "READ-WRITE" if b.access == "read_write" else "READ-ONLY (writes blocked)"
@@ -1544,6 +1545,12 @@ def render_agent_memory_access_markdown(
         scope_badge = "private" if b.is_private else "shared"
         if b.store.backend == "file" and b.resolved_path:
             target_part = f"path `{b.resolved_path}` (`{b.store.format}`)"
+            if (
+                b.access == "read_write"
+                and (b.store.flush_on_stop or b.store.flush_on_compact)
+                and b.resolved_path not in required_persist_paths
+            ):
+                required_persist_paths.append(b.resolved_path)
         elif b.store.backend == "mcp":
             eff_mcp_id = resolve_memory_mcp_server_id(b.store)
             target_part = f"MCP server `{eff_mcp_id or 'unassigned'}`"
@@ -1591,6 +1598,12 @@ def render_agent_memory_access_markdown(
             )
     for rule_txt in scoped_rw_rules:
         lines.append(f"- **Scoped MCP Write Constraint**: {rule_txt}")
+    if required_persist_paths:
+        path_list = ", ".join(f"`{p}`" for p in required_persist_paths)
+        lines.append(
+            f"- **Required Memory Persistence**: Before finishing the task or compacting context, "
+            f"update {path_list} with concrete findings and decisions."
+        )
     if has_obsidian_binding:
         lines.append(
             "- **Obsidian Vault Guidance**: Use YAML frontmatter (`tags`, `updated`, `author`) and `[[wikilinks]]` when navigating or writing notes, and honor any configured `mcp_write_scope/` folder bounds."
@@ -2174,9 +2187,15 @@ class HarnessAdapter(ABC):
         if bp.hooks:
             lines.append("## 6. Active Runtime Guardrail Hooks")
             for hk in bp.hooks:
-                lines.append(
-                    f"- **`{hk.id}`** (`{hk.event}` matching `{hk.matcher}` on `{hk.target_agent}` -> `{hk.action}`): {hk.message}"
-                )
+                display_name = normalize_single_line(hk.name or "").strip()
+                if display_name and display_name != hk.id:
+                    lines.append(
+                        f"- **{display_name}** (`{hk.id}`) (`{hk.event}` matching `{hk.matcher}` on `{hk.target_agent}` -> `{hk.action}`): {hk.message}"
+                    )
+                else:
+                    lines.append(
+                        f"- **`{hk.id}`** (`{hk.event}` matching `{hk.matcher}` on `{hk.target_agent}` -> `{hk.action}`): {hk.message}"
+                    )
             lines.append("")
 
         if registry.entries:
@@ -2314,6 +2333,27 @@ class HarnessAdapter(ABC):
             if has_obsidian_any:
                 lines.append(
                     "- **Obsidian Vault Conventions**: Structure vault notes with YAML frontmatter (`tags`, `updated`, `author`) and `[[wikilinks]]`; honor any configured `mcp_write_scope/` folder bounds on all writes, edits, deletions, and moves/renames."
+                )
+            persist_items: List[str] = []
+            for ag in (bp.orchestrator, *bp.subagents):
+                ag_persist_paths: List[str] = []
+                for b in effective_memory_bindings_for_agent(bp, ag.id):
+                    if (
+                        b.access == "read_write"
+                        and b.store.backend == "file"
+                        and b.resolved_path
+                        and (b.store.flush_on_stop or b.store.flush_on_compact)
+                        and b.resolved_path not in ag_persist_paths
+                    ):
+                        ag_persist_paths.append(b.resolved_path)
+                if ag_persist_paths:
+                    joined = ", ".join(f"`{p}`" for p in ag_persist_paths)
+                    persist_items.append(f"`{ag.id}` -> {joined}")
+            if persist_items:
+                lines.append(
+                    "- **Required Memory Persistence**: Before finishing the task or compacting context, update "
+                    + "; ".join(persist_items)
+                    + " with concrete findings and decisions."
                 )
             lines.append("")
 

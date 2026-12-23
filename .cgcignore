@@ -24,3 +24,8 @@ __pycache__/
 *.zip
 *.tar
 *.gz
+.harness-eval/
+.harness-data/
+.harness-workspaces/
+.agents/
+*.log

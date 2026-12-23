@@ -61,6 +61,25 @@ def _format_v2_yaml_permissions(permissions: List[Dict[str, str]]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _expand_opencode_memory_path_patterns(paths: Sequence[str]) -> List[str]:
+    """Normalize memory paths and emit both relative and `**/` glob patterns for OpenCode permissions."""
+    expanded: List[str] = []
+    seen: set[str] = set()
+    for raw in paths:
+        norm = str(raw or "").strip().replace("\\", "/")
+        while norm.startswith("./"):
+            norm = norm[2:]
+        norm = norm.lstrip("/")
+        if not norm:
+            continue
+        # Emit both relative and **/ variants so OpenCode matches workspace-relative and absolute/nested tool paths.
+        for pat in (norm, f"**/{norm}"):
+            if pat not in seen:
+                seen.add(pat)
+                expanded.append(pat)
+    return expanded
+
+
 def _build_scoped_v1_write_permission(
     allow_write: bool,
     writable_memory_paths: Sequence[str] = (),
@@ -70,13 +89,13 @@ def _build_scoped_v1_write_permission(
     if allow_write:
         if readonly_memory_paths:
             perm: Dict[str, str] = {"*": "allow"}
-            for ro_path in readonly_memory_paths:
+            for ro_path in _expand_opencode_memory_path_patterns(readonly_memory_paths):
                 perm[ro_path] = "deny"
             return perm
         return "allow"
     if writable_memory_paths:
         perm = {"*": "deny"}
-        for rw_path in writable_memory_paths:
+        for rw_path in _expand_opencode_memory_path_patterns(writable_memory_paths):
             perm[rw_path] = "allow"
         return perm
     return "deny"
@@ -251,11 +270,11 @@ def _build_v2_agent_permissions(
         {"action": "edit", "resource": "*", "effect": "allow" if allow_write else "deny"},
     ]
     if allow_write:
-        for ro_path in readonly_memory_paths:
+        for ro_path in _expand_opencode_memory_path_patterns(readonly_memory_paths):
             rules.append({"action": "write", "resource": ro_path, "effect": "deny"})
             rules.append({"action": "edit", "resource": ro_path, "effect": "deny"})
     else:
-        for rw_path in writable_memory_paths:
+        for rw_path in _expand_opencode_memory_path_patterns(writable_memory_paths):
             rules.append({"action": "write", "resource": rw_path, "effect": "allow"})
             rules.append({"action": "edit", "resource": rw_path, "effect": "allow"})
     rules.extend(
@@ -348,6 +367,7 @@ const ALLOW_WRITE_BY_AGENT: Record<string, boolean> = __ALLOW_WRITE_BY_AGENT__;
 const ALL_MEMORY_PATHS: string[] = __ALL_MEMORY_PATHS__;
 const MEMORY_PATH_TO_STORE_ID: Record<string, string> = __MEMORY_PATH_TO_STORE_ID__;
 const COMPACTION_FLUSH_STORES: Array<{ id: string; path: string | null; mcp_server_id?: string | null; mcp_write_scope?: string | null }> = __COMPACTION_FLUSH_STORES__;
+const FLUSH_ON_STOP_STORES: Array<{ id: string; path: string | null; mcp_server_id?: string | null; mcp_write_scope?: string | null }> = __FLUSH_ON_STOP_STORES__;
 const MEMORY_FLOWS: MemoryFlowSpec[] = __MEMORY_FLOWS__;
 const CONTEXT_COMPACTION_PCT: number = __CONTEXT_COMPACTION_PCT__;
 
@@ -436,7 +456,7 @@ function runHookRunner(
   try {
     const res = spawnSync(pyBin, [paths.hookScript, eventName], {
       cwd: paths.workDir,
-      input: JSON.stringify(payload || {}),
+      input: JSON.stringify({ cwd: paths.workDir, ...(payload || {}) }),
       encoding: "utf-8",
       timeout: 15000,
       windowsHide: true,
@@ -1147,10 +1167,109 @@ async function handlePreCompactFallback(
   return summaryMsg;
 }
 
-async function handleStopFallback(paths: PluginPaths): Promise<void> {
+async function handleSessionStartFallback(paths: PluginPaths): Promise<void> {
   const cfg = readJson(paths.configPath, {});
   const orchId = cfg.orchestrator?.id || cfg.entry_node || "root_orchestrator";
-  await emitFallbackTelemetry("SessionStop", "", {}, undefined, "Harness session completed", "ok", paths, orchId);
+  const agentMem = toRecord(toRecord(cfg.agent_memories)[orchId]);
+  const memPaths: string[] = Array.isArray(agentMem.readable_paths) && agentMem.readable_paths.length > 0
+    ? agentMem.readable_paths
+    : (Array.isArray(cfg.all_memory_paths) ? cfg.all_memory_paths : ALL_MEMORY_PATHS);
+  const parts: string[] = [];
+  if (memPaths.length > 0) {
+    parts.push(`memory files: ${memPaths.join(", ")}`);
+  }
+  if (agentMem.native_memory_scope) {
+    parts.push(`native scope: ${agentMem.native_memory_scope}`);
+  }
+  const mcpStores = Array.isArray(agentMem.mcp_memory_stores) ? agentMem.mcp_memory_stores : [];
+  if (mcpStores.length > 0) {
+    parts.push(`MCP memory: ${mcpStores.map((m: any) => String(m?.store_id || m)).filter(Boolean).join(", ")}`);
+  }
+  const ctxMsg = parts.length > 0
+    ? `[HarnessForge SessionStart] Recall existing memory before taking actions (${parts.join("; ")}).`
+    : "Harness session started.";
+  await emitFallbackTelemetry(
+    "SessionStart",
+    "",
+    {},
+    memPaths.length > 0 ? { memory_paths: memPaths } : undefined,
+    ctxMsg,
+    "ok",
+    paths,
+    orchId,
+  );
+}
+
+async function handleStopFallback(paths: PluginPaths, allowThrow: boolean = false): Promise<void> {
+  const cfg = readJson(paths.configPath, {});
+  const orchId = cfg.orchestrator?.id || cfg.entry_node || "root_orchestrator";
+  const state = readJson(paths.statePath, defaultState(cfg, orchId));
+  const writtenIds = new Set<string>(
+    Array.isArray(state.written_memory_store_ids)
+      ? state.written_memory_store_ids.map((x: any) => String(x || "")).filter(Boolean)
+      : [],
+  );
+
+  for (const mflow of MEMORY_FLOWS) {
+    if (mflow.trigger !== "on_stop" && mflow.trigger !== "on_stop_or_compact") {
+      continue;
+    }
+    if (mflow.require_target_write_on_stop !== true) {
+      continue;
+    }
+    const tgtId = String(mflow.target_memory_id || "").trim();
+    if (!tgtId || writtenIds.has(tgtId)) {
+      continue;
+    }
+    const srcId = String(mflow.source_memory_id || "").trim();
+    const ftype = String(mflow.flow_type || "promote").trim();
+    const execNote = mflow.executor_agent_id ? ` (assigned to \`${mflow.executor_agent_id}\`)` : "";
+    const instrTrimmed = (mflow.instructions || "").trim();
+    const instrNote = instrTrimmed ? ` Instructions: ${instrTrimmed}` : "";
+    const msg =
+      `[HarnessForge Memory Flow Guard] Cannot complete session before ` +
+      `Memory Flow \`${srcId} -> ${tgtId}\` (${ftype}) writes to \`${tgtId}\`${execNote}.${instrNote}`;
+    await emitFallbackTelemetry(
+      "TopologyViolation",
+      "Stop",
+      {},
+      {
+        memory_flow_id: mflow.id,
+        source_memory_id: srcId,
+        target_memory_id: tgtId,
+      },
+      msg,
+      "blocked",
+      paths,
+      orchId,
+    );
+    if (allowThrow) {
+      throw new Error(msg);
+    }
+    return;
+  }
+
+  const stopFlushReminders = FLUSH_ON_STOP_STORES
+    .filter((s) => s.id && !writtenIds.has(s.id))
+    .map((s) => {
+      if (s.path) return `${s.id} (${s.path})`;
+      if (s.mcp_server_id) {
+        const scopePart = s.mcp_write_scope ? ` (${s.mcp_write_scope}/)` : "";
+        return `${s.id} (MCP:${s.mcp_server_id}${scopePart})`;
+      }
+      return s.id;
+    });
+  const stopFlowReminders = MEMORY_FLOWS
+    .filter((f) => (f.trigger === "on_stop" || f.trigger === "on_stop_or_compact") && f.target_memory_id && !writtenIds.has(f.target_memory_id))
+    .map((f) => `${f.source_memory_id} -> ${f.target_memory_id} (${f.flow_type || "promote"})`);
+  let stopMsg = "Harness session completed";
+  if (stopFlushReminders.length > 0) {
+    stopMsg += ` | Flush-on-stop reminders (unwritten stores): ${stopFlushReminders.join(", ")}`;
+  }
+  if (stopFlowReminders.length > 0) {
+    stopMsg += ` | Memory flow reminders (unwritten targets): ${stopFlowReminders.join("; ")}`;
+  }
+  await emitFallbackTelemetry("SessionStop", "", {}, undefined, stopMsg, "ok", paths, orchId);
 }
 '''
 
@@ -1158,12 +1277,23 @@ _TS_V1_EXPORT = r'''
 export const HarnessForgeEvalPlugin = async ({ directory }: { directory?: string } = {}) => {
   const paths = resolvePaths(directory || process.cwd());
   const callCache = new Map<string, { args: Record<string, any>; agent?: string }>();
+  let sessionStarted = false;
   let turnSeq = 0;
   let lastHandledStopSeq = 0;
   let lastUserPrompt = "";
 
+  const ensureSessionStart = async () => {
+    if (sessionStarted) return;
+    sessionStarted = true;
+    const hookRes = runHookRunner("SessionStart", {}, paths);
+    if (!hookRes.available) {
+      await handleSessionStartFallback(paths);
+    }
+  };
+
   return {
     "tool.execute.before": async (input: Record<string, any>, output: Record<string, any>) => {
+      await ensureSessionStart();
       turnSeq += 1;
       const toolName = String(input?.tool || "");
       const toolArgs = toRecord(output?.args ?? input?.args ?? input?.input);
@@ -1228,6 +1358,7 @@ export const HarnessForgeEvalPlugin = async ({ directory }: { directory?: string
             ? props.text
             : null;
       if (nextPrompt !== null) {
+        await ensureSessionStart();
         if (nextPrompt !== lastUserPrompt || turnSeq === lastHandledStopSeq) {
           turnSeq += 1;
         }
@@ -1238,9 +1369,23 @@ export const HarnessForgeEvalPlugin = async ({ directory }: { directory?: string
       lastHandledStopSeq = turnSeq;
       const hookRes = runHookRunner("Stop", { lastUserInput: lastUserPrompt }, paths);
       if (hookRes.available) {
+        if (hookRes.status === 2) {
+          const warnMsg = (hookRes.stderr || "").trim();
+          if (warnMsg) {
+            await emitFallbackTelemetry(
+              "SessionStop",
+              "Stop",
+              {},
+              { stop_hook_warning: true, stop_hook_status: hookRes.status },
+              `[HarnessForge Stop Warning] ${warnMsg}`,
+              "info",
+              paths,
+            );
+          }
+        }
         return;
       }
-      await handleStopFallback(paths);
+      await handleStopFallback(paths, false);
     },
   };
 };
@@ -1268,9 +1413,20 @@ export default {
     bus?: { subscribe?: (cb: (event: any) => Promise<void> | void) => unknown };
   }) {
     const paths = resolvePaths(ctx?.location?.directory || process.cwd());
+    const callCache = new Map<string, { args: Record<string, any>; agent?: string }>();
+    let sessionStarted = false;
     let turnSeq = 0;
     let lastHandledStopSeq = 0;
     let lastUserPrompt = "";
+
+    const ensureSessionStart = async () => {
+      if (sessionStarted) return;
+      sessionStarted = true;
+      const hookRes = runHookRunner("SessionStart", {}, paths);
+      if (!hookRes.available) {
+        await handleSessionStartFallback(paths);
+      }
+    };
 
     const handleStop = async (event: Record<string, any> | undefined, allowThrow: boolean) => {
       const userInput = String(event?.lastUserInput || event?.prompt || lastUserPrompt || "");
@@ -1286,15 +1442,22 @@ export default {
         }
         return;
       }
-      await handleStopFallback(paths);
+      await handleStopFallback(paths, allowThrow);
     };
 
     if (ctx?.tool?.hook) {
       await ctx.tool.hook("execute.before", async (event: Record<string, any>) => {
+        await ensureSessionStart();
         turnSeq += 1;
         const toolName = String(event?.tool || "");
-        const toolArgs = toRecord(event?.input);
+        const toolArgs = toRecord(event?.input ?? event?.args ?? event?.arguments);
         const agentHint = typeof event?.agent === "string" ? event.agent : undefined;
+        const callId =
+          typeof (event?.callID ?? event?.callId) === "string" ? String(event?.callID ?? event?.callId) : "";
+        if (callId) {
+          if (callCache.size > 200) callCache.clear();
+          callCache.set(callId, { args: toolArgs, agent: agentHint });
+        }
         const hookRes = runHookRunner("PreToolUse", { tool: toolName, input: toolArgs, agent: agentHint }, paths);
         if (hookRes.available) {
           if (hookRes.status === 2) {
@@ -1307,8 +1470,12 @@ export default {
 
       await ctx.tool.hook("execute.after", async (event: Record<string, any>) => {
         const toolName = String(event?.tool || "");
-        const toolArgs = toRecord(event?.input);
-        const agentHint = typeof event?.agent === "string" ? event.agent : undefined;
+        const callId =
+          typeof (event?.callID ?? event?.callId) === "string" ? String(event?.callID ?? event?.callId) : "";
+        const cached = callId ? callCache.get(callId) : undefined;
+        if (callId) callCache.delete(callId);
+        const toolArgs = toRecord(event?.input ?? event?.args ?? event?.arguments ?? cached?.args);
+        const agentHint = typeof event?.agent === "string" ? event.agent : cached?.agent;
         const hookRes = runHookRunner("PostToolUse", { tool: toolName, input: toolArgs, agent: agentHint }, paths);
         if (hookRes.available) {
           return;
@@ -1364,6 +1531,7 @@ export default {
             const ev = rawEv?.event && typeof rawEv.event === "object" ? rawEv.event : rawEv;
             const evType = String(ev?.type || ev?.event || "");
             if (typeof ev?.properties?.prompt === "string" && ev.properties.prompt.trim()) {
+              await ensureSessionStart();
               const observedPrompt = ev.properties.prompt;
               if (observedPrompt !== lastUserPrompt || turnSeq === lastHandledStopSeq) {
                 turnSeq += 1;
@@ -1452,6 +1620,8 @@ class OpenCodeAdapter(HarnessAdapter):
         memory_path_to_store_id: Dict[str, str] = {}
         compaction_flush_stores: List[Dict[str, Any]] = []
         seen_flush_keys: set[str] = set()
+        flush_on_stop_stores: List[Dict[str, Any]] = []
+        seen_stop_flush_keys: set[str] = set()
         registry_by_compiled_id = {entry.compiled_id: entry for entry in registry.entries}
 
         def _resolve_store_compiled_mcp_id(
@@ -1496,6 +1666,18 @@ class OpenCodeAdapter(HarnessAdapter):
                     if fkey not in seen_flush_keys:
                         seen_flush_keys.add(fkey)
                         compaction_flush_stores.append(
+                            {
+                                "id": b.store.id,
+                                "path": b.resolved_path,
+                                "mcp_server_id": eff_mcp_id,
+                                "mcp_write_scope": b.store.mcp_write_scope,
+                            }
+                        )
+                if b.store.flush_on_stop:
+                    skey = f"{'priv:' + ag.id if b.is_private else 'shared'}:{b.store.id}"
+                    if skey not in seen_stop_flush_keys:
+                        seen_stop_flush_keys.add(skey)
+                        flush_on_stop_stores.append(
                             {
                                 "id": b.store.id,
                                 "path": b.resolved_path,
@@ -1913,11 +2095,11 @@ class OpenCodeAdapter(HarnessAdapter):
                 {"action": "write", "resource": "*", "effect": "allow" if orch_perms.allow_write else "deny"},
             ]
             if orch_perms.allow_write:
-                for ro_path in orch_ro_paths:
+                for ro_path in _expand_opencode_memory_path_patterns(orch_ro_paths):
                     top_v2_permissions.append({"action": "write", "resource": ro_path, "effect": "deny"})
                     top_v2_permissions.append({"action": "edit", "resource": ro_path, "effect": "deny"})
             else:
-                for rw_path in orch_rw_paths:
+                for rw_path in _expand_opencode_memory_path_patterns(orch_rw_paths):
                     top_v2_permissions.append({"action": "write", "resource": rw_path, "effect": "allow"})
                     top_v2_permissions.append({"action": "edit", "resource": rw_path, "effect": "allow"})
             top_v2_permissions.extend(
@@ -2050,6 +2232,16 @@ class OpenCodeAdapter(HarnessAdapter):
                         "mcp_write_scope": m.mcp_write_scope,
                     }
                 )
+            if m.flush_on_stop and f"shared:{m.id}" not in seen_stop_flush_keys:
+                seen_stop_flush_keys.add(f"shared:{m.id}")
+                flush_on_stop_stores.append(
+                    {
+                        "id": m.id,
+                        "path": eff_p,
+                        "mcp_server_id": eff_mcp_id,
+                        "mcp_write_scope": m.mcp_write_scope,
+                    }
+                )
 
         memory_flows_payload = [f.model_dump(mode="json") for f in blueprint.memory_flows]
         context_compaction_pct = int(blueprint.orchestrator.budgets.context_compaction_threshold_pct)
@@ -2069,6 +2261,7 @@ class OpenCodeAdapter(HarnessAdapter):
             .replace("__ALL_MEMORY_PATHS__", json.dumps(all_memory_paths))
             .replace("__MEMORY_PATH_TO_STORE_ID__", json.dumps(memory_path_to_store_id))
             .replace("__COMPACTION_FLUSH_STORES__", json.dumps(compaction_flush_stores))
+            .replace("__FLUSH_ON_STOP_STORES__", json.dumps(flush_on_stop_stores))
             .replace("__MEMORY_FLOWS__", json.dumps(memory_flows_payload))
             .replace("__CONTEXT_COMPACTION_PCT__", str(context_compaction_pct))
         )
