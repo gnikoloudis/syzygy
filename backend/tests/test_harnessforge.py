@@ -31,7 +31,7 @@ def test_starter_blueprints_and_tasks_loaded():
 
     tasks = list_tasks()
     task_ids = {t.id for t in tasks}
-    assert "bugfix-auth-token" in task_ids
+    assert "fullstack-incident-tracker" in task_ids
     assert "feature-rate-limiter" in task_ids
     assert "refactor-order-pricing" in task_ids
 
@@ -122,12 +122,12 @@ def test_hook_runner_enforces_topology_and_permissions(tmp_path: Path):
 
 
 def test_end_to_end_api_run_evaluation_ab_compare_and_advisor(client: TestClient):
-    # 1. Run `solo-generalist` on `bugfix-auth-token`
+    # 1. Run `solo-generalist` on `feature-rate-limiter`
     resp1 = client.post(
         "/api/runs",
         json={
             "architecture_id": "solo-generalist",
-            "task_id": "bugfix-auth-token",
+            "task_id": "feature-rate-limiter",
             "harness": "claude_code",
             "mode": "simulated_benchmark",
             "auto_evaluate": True,
@@ -143,12 +143,12 @@ def test_end_to_end_api_run_evaluation_ab_compare_and_advisor(client: TestClient
     assert ev1["deterministic_score"] == 100.0
     assert ev1["all_required_verifiers_passed"] is True
 
-    # 2. Run `planner-coder-verifier` on `bugfix-auth-token` with `antigravity`
+    # 2. Run `planner-coder-verifier` on `feature-rate-limiter` with `antigravity`
     resp2 = client.post(
         "/api/runs",
         json={
             "architecture_id": "planner-coder-verifier",
-            "task_id": "bugfix-auth-token",
+            "task_id": "feature-rate-limiter",
             "harness": "antigravity",
             "mode": "simulated_benchmark",
             "auto_evaluate": True,
@@ -647,7 +647,7 @@ def test_issue_5_blocking_run_preflight_and_stale_cleanup(client: TestClient):
         "/api/runs/preflight",
         json={
             "architecture_id": "solo-generalist",
-            "task_id": "bugfix-auth-token",
+            "task_id": "feature-rate-limiter",
             "harness": "claude_code",
             "mode": "simulated_benchmark",
         },
@@ -689,7 +689,7 @@ def test_issue_5_blocking_run_preflight_and_stale_cleanup(client: TestClient):
             "/api/runs/preflight",
             json={
                 "architecture_id": "solo-generalist",
-                "task_id": "bugfix-auth-token",
+                "task_id": "feature-rate-limiter",
                 "harness": "claude_code",
                 "mode": "simulated_benchmark",
             },
@@ -702,7 +702,7 @@ def test_issue_5_blocking_run_preflight_and_stale_cleanup(client: TestClient):
             "/api/runs",
             json={
                 "architecture_id": "solo-generalist",
-                "task_id": "bugfix-auth-token",
+                "task_id": "feature-rate-limiter",
                 "harness": "claude_code",
                 "mode": "simulated_benchmark",
                 "auto_evaluate": False,
@@ -725,7 +725,7 @@ def test_issue_5_blocking_run_preflight_and_stale_cleanup(client: TestClient):
         architecture_id="solo-generalist",
         architecture_name="Solo Generalist",
         architecture_version="1.0.0",
-        task_id="bugfix-auth-token",
+        task_id="feature-rate-limiter",
         task_name="Stale Running Task",
         harness="claude_code",
         mode="simulated_benchmark",
@@ -739,7 +739,7 @@ def test_issue_5_blocking_run_preflight_and_stale_cleanup(client: TestClient):
         architecture_id="solo-generalist",
         architecture_name="Solo Generalist",
         architecture_version="1.0.0",
-        task_id="bugfix-auth-token",
+        task_id="feature-rate-limiter",
         task_name="Stale Cancelled Task",
         harness="claude_code",
         mode="simulated_benchmark",

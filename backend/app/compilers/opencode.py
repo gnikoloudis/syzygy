@@ -475,20 +475,69 @@ function runHookRunner(
   }
 }
 
-function readJson(filePath: string, fallback: Record<string, any>): Record<string, any> {
+function _sleepSync(ms: number): void {
   try {
-    if (fs.existsSync(filePath)) {
-      return JSON.parse(fs.readFileSync(filePath, "utf-8"));
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+  } catch {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {}
+  }
+}
+
+function readJson(filePath: string, fallback: Record<string, any>): Record<string, any> {
+  if (!fs.existsSync(filePath)) return fallback;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(filePath, "utf-8"));
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return parsed;
+      }
+      return fallback;
+    } catch (err: any) {
+      const code = err && typeof err === "object" ? String(err.code || "") : "";
+      const isTransient =
+        err instanceof SyntaxError || code === "EBUSY" || code === "EPERM" || code === "EACCES";
+      if (!isTransient || attempt >= 4) {
+        return fallback;
+      }
+      _sleepSync(15);
     }
-  } catch {}
+  }
   return fallback;
 }
 
 function writeJson(filePath: string, data: Record<string, any>): void {
+  const dir = path.dirname(filePath);
+  const tmpPath = path.join(
+    dir,
+    `.${path.basename(filePath)}.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}.tmp`,
+  );
+  let cleanupTmp = true;
   try {
-    fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    fs.writeFileSync(filePath, JSON.stringify(data, null, 2), "utf-8");
-  } catch {}
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), "utf-8");
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        fs.renameSync(tmpPath, filePath);
+        cleanupTmp = false;
+        return;
+      } catch (err: any) {
+        const code = err && typeof err === "object" ? String(err.code || "") : "";
+        const retryable = code === "EPERM" || code === "EACCES" || code === "EBUSY";
+        if (!retryable || attempt >= 4) {
+          throw err;
+        }
+        _sleepSync(15);
+      }
+    }
+  } catch {
+  } finally {
+    if (cleanupTmp) {
+      try {
+        if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+      } catch {}
+    }
+  }
 }
 
 function toRecord(val: unknown): Record<string, any> {

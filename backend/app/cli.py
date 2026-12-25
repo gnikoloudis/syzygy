@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
-from typing import List, Optional
+from typing import Any, List, Optional
 import typer
 import uvicorn
 from rich.console import Console
@@ -31,6 +31,37 @@ app = typer.Typer(
 console = Console()
 
 
+BACKEND_APP_DIR = Path(__file__).resolve().parent
+DEV_RELOAD_EXCLUDES = (
+    ".harness-workspaces",
+    ".harness-workspaces/*",
+    ".harness-data",
+    ".harness-data/*",
+    ".harness-eval",
+    ".harness-eval/*",
+    "*.db",
+    "*.db-wal",
+    "*.db-shm",
+    "__pycache__",
+    "*.pyc",
+    ".pytest_cache",
+    ".pytest_cache/*",
+)
+
+
+def build_uvicorn_serve_kwargs(host: str, port: int, reload: bool) -> dict[str, Any]:
+    """Build kwargs for uvicorn.run, scoping dev reload away from eval workspaces."""
+    kwargs: dict[str, Any] = {
+        "host": host,
+        "port": port,
+        "reload": reload,
+    }
+    if reload:
+        kwargs["reload_dirs"] = [str(BACKEND_APP_DIR)]
+        kwargs["reload_excludes"] = list(DEV_RELOAD_EXCLUDES)
+    return kwargs
+
+
 @app.command("serve")
 def cmd_serve(
     host: str = typer.Option(settings.host, "--host", "-h", help="Host interface to bind"),
@@ -40,7 +71,7 @@ def cmd_serve(
     """Start the Syzygy Harness FastAPI backend server."""
     init_db()
     console.print(f"[bold cyan]Starting Syzygy Harness API Server on http://{host}:{port}[/bold cyan]")
-    uvicorn.run("app.main:app", host=host, port=port, reload=reload)
+    uvicorn.run("app.main:app", **build_uvicorn_serve_kwargs(host=host, port=port, reload=reload))
 
 
 @app.command("list")

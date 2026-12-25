@@ -158,7 +158,7 @@ def _make_memory_architecture() -> AgentArchitecture:
     )
 
 
-def _save_test_run(run_id: str, sandbox_path: str, architecture_id: str = "solo-generalist", task_id: str = "bugfix-auth-token") -> RunRecordSchema:
+def _save_test_run(run_id: str, sandbox_path: str, architecture_id: str = "solo-generalist", task_id: str = "feature-rate-limiter") -> RunRecordSchema:
     init_db()
     bp_tuple = get_blueprint(architecture_id)
     assert bp_tuple is not None
@@ -233,7 +233,7 @@ def test_execution_log_materialized_across_run_lifecycle_paths(tmp_path: Path, m
     bp_tuple = get_blueprint("solo-generalist")
     assert bp_tuple is not None
     bp = bp_tuple[0]
-    task_tuple = get_task("bugfix-auth-token")
+    task_tuple = get_task("feature-rate-limiter")
     assert task_tuple is not None
     task = task_tuple[0]
 

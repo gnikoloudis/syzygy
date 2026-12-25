@@ -233,6 +233,7 @@ def generate_harness_eval_bundle(
         "conversation_agents": {},
         "pending_subagents": [],
         "transcript_paths": {},
+        "session_stopped": False,
     }
 
     hook_runner_script = '''#!/usr/bin/env python3
@@ -240,15 +241,28 @@ def generate_harness_eval_bundle(
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
+import random
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+
+if os.name == "nt":
+    import msvcrt
+    fcntl = None
+else:
+    msvcrt = None
+    try:
+        import fcntl
+    except ImportError:
+        fcntl = None
 
 EVAL_DIR = Path(__file__).resolve().parent
 # Resolve workspace root & canonical `.harness-eval/` across root, `.agents/.harness-eval/`, and `.agents/plugins/<arch_id>/.harness-eval/`
@@ -301,6 +315,23 @@ _MCP_TARGET_PATH_KEYS = (
 _MCP_TARGET_LIST_KEYS = ("paths", "files")
 _SURROGATE_RE = re.compile(r"[\\ud800-\\udfff]")
 _CONV_CONTEXT: dict = {"conversation_id": "", "root_conversation_id": None}
+_STATE_IO_STATE: dict = {"can_write": True}
+_PENDING_SUBAGENT_TTL_SECONDS = 180.0
+_IDLE_RESET_SECONDS = 300.0
+_BUILTIN_PREFIX = "__builtin__:"
+_SUBAGENT_TARGET_KEYS = (
+    "subagent_type",
+    "agent",
+    "agent_id",
+    "subagent",
+    "name",
+    "Name",
+    "TypeName",
+    "recipient",
+    "target",
+    "target_agent",
+    "Role",
+)
 
 
 def _sanitize_surrogates(value: str) -> str:
@@ -329,34 +360,165 @@ def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def load_json(path: Path, default: dict) -> dict:
+def _get_lock_timeout() -> float:
+    raw = os.environ.get("HARNESS_STATE_LOCK_TIMEOUT", "")
+    if raw:
+        try:
+            val = float(raw)
+            if val > 0:
+                return val
+        except ValueError:
+            pass
+    return 2.0
+
+
+@contextlib.contextmanager
+def _state_lock(state_path: Path, timeout_s: float | None = None):
+    """Acquire an advisory cross-process lock on <state_path>.lock with bounded wait."""
+    lock_path = state_path.parent / f"{state_path.name}.lock"
+    effective_timeout = _get_lock_timeout() if timeout_s is None else max(0.01, float(timeout_s))
+    deadline = time.monotonic() + effective_timeout
+    lock_file = None
+    acquired = False
+    try:
+        lock_path.parent.mkdir(parents=True, exist_ok=True)
+        lock_file = open(lock_path, "a+b")
+        if msvcrt is not None:
+            lock_file.seek(0, os.SEEK_END)
+            if lock_file.tell() == 0:
+                lock_file.write(b"0")
+                lock_file.flush()
+            while True:
+                try:
+                    lock_file.seek(0)
+                    msvcrt.locking(lock_file.fileno(), msvcrt.LK_NBLCK, 1)
+                    acquired = True
+                    break
+                except OSError:
+                    if time.monotonic() >= deadline:
+                        break
+                    time.sleep(random.uniform(0.005, 0.025))
+        elif fcntl is not None:
+            while True:
+                try:
+                    fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    acquired = True
+                    break
+                except (BlockingIOError, OSError):
+                    if time.monotonic() >= deadline:
+                        break
+                    time.sleep(random.uniform(0.005, 0.025))
+        else:
+            acquired = True
+    except OSError:
+        acquired = False
+
+    if not acquired:
+        _STATE_IO_STATE["can_write"] = False
+
+    try:
+        yield acquired
+    finally:
+        if lock_file is not None:
+            try:
+                if acquired:
+                    if msvcrt is not None:
+                        try:
+                            lock_file.seek(0)
+                            msvcrt.locking(lock_file.fileno(), msvcrt.LK_UNLCK, 1)
+                        except OSError:
+                            pass
+                    elif fcntl is not None:
+                        try:
+                            fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+                        except OSError:
+                            pass
+            finally:
+                try:
+                    lock_file.close()
+                except OSError:
+                    pass
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    """Atomically write UTF-8 text via a sibling temp file and os.replace with Windows retries."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_name: str | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            errors="replace",
+            dir=str(path.parent),
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as tf:
+            tmp_name = tf.name
+            tf.write(text)
+            tf.flush()
+        last_exc: Exception | None = None
+        for attempt in range(6):
+            try:
+                os.replace(tmp_name, path)
+                tmp_name = None
+                return
+            except (PermissionError, OSError) as exc:
+                last_exc = exc
+                if attempt < 5:
+                    time.sleep(random.uniform(0.01, 0.03))
+        if last_exc is not None:
+            raise last_exc
+    finally:
+        if tmp_name:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+
+
+def _load_json_with_status(path: Path, default: dict) -> tuple[dict, bool]:
     if not path.exists():
-        return default
-    for attempt in range(2):
+        return default, True
+    for attempt in range(5):
         try:
             raw = _sanitize_surrogates(path.read_text(encoding="utf-8", errors="replace"))
             data = _sanitize_data(json.loads(raw))
             if isinstance(data, dict):
-                return data
-            return default
-        except json.JSONDecodeError:
-            if attempt == 0:
-                time.sleep(0.01)
+                return data, True
+            return default, False
+        except (json.JSONDecodeError, OSError):
+            if attempt < 4:
+                time.sleep(random.uniform(0.01, 0.03))
                 continue
-            return default
+            return default, False
         except Exception:
-            return default
-    return default
+            return default, False
+    return default, False
+
+
+def load_json(path: Path, default: dict) -> dict:
+    data, _ok = _load_json_with_status(path, default)
+    return data
+
+
+def load_state_json(path: Path, default: dict) -> tuple[dict, bool]:
+    """Load state.json; mark _STATE_IO_STATE['can_write'] False if an existing file cannot be parsed/read."""
+    data, ok = _load_json_with_status(path, default)
+    if not ok:
+        _STATE_IO_STATE["can_write"] = False
+    return data, ok
 
 
 def save_json(path: Path, payload: dict) -> None:
+    if path == STATE_PATH and not _STATE_IO_STATE.get("can_write", True):
+        return
     try:
         clean_payload = _sanitize_data(payload)
-        path.parent.mkdir(parents=True, exist_ok=True)
         serialized = json.dumps(clean_payload, indent=2)
-        path.write_text(serialized, encoding="utf-8", errors="replace")
+        _atomic_write_text(path, serialized)
         if path != EVAL_DIR / "state.json" and EVAL_DIR.exists():
-            (EVAL_DIR / "state.json").write_text(serialized, encoding="utf-8", errors="replace")
+            _atomic_write_text(EVAL_DIR / "state.json", serialized)
     except Exception:
         pass
 
@@ -418,28 +580,45 @@ def emit_telemetry(config: dict, event_payload: dict) -> None:
         pass
 
 
-def detect_target_subagent(tool_name: str, tool_input: dict, subagents: dict) -> str | None:
-    """Detect if a tool invocation is actually invoking/delegating to a subagent (not merely defining or reading it)."""
+def detect_raw_subagent_name(tool_name: str, tool_input: dict) -> str | None:
+    """Extract the raw subagent name from a subagent invocation tool call."""
     t_lower = (tool_name or "").lower()
-    if SUBAGENT_TOOL_PATTERNS.match(t_lower):
+    if not SUBAGENT_TOOL_PATTERNS.match(t_lower):
+        return None
+    if isinstance(tool_input, dict):
         for key in (
+            "TypeName",
             "subagent_type",
             "agent",
             "agent_id",
             "subagent",
             "name",
             "Name",
-            "TypeName",
-            "recipient",
-            "target",
-            "target_agent",
             "Role",
         ):
             val = tool_input.get(key)
             if isinstance(val, str):
                 cleaned = val.strip().lstrip("@")
-                if cleaned in subagents:
+                if cleaned:
                     return cleaned
+    return "auxiliary"
+
+
+def detect_target_subagent(tool_name: str, tool_input: dict, subagents: dict) -> str | None:
+    """Detect if a tool invocation is actually invoking/delegating to a subagent (not merely defining or reading it)."""
+    t_lower = (tool_name or "").lower()
+    if SUBAGENT_TOOL_PATTERNS.match(t_lower):
+        explicit_target_seen = False
+        for key in _SUBAGENT_TARGET_KEYS:
+            val = tool_input.get(key)
+            if isinstance(val, str):
+                cleaned = val.strip().lstrip("@")
+                if cleaned:
+                    explicit_target_seen = True
+                    if cleaned in subagents:
+                        return cleaned
+        if explicit_target_seen:
+            return None
         raw = json.dumps(tool_input).lower()
         for sa_id in subagents:
             if sa_id.lower() in raw:
@@ -865,6 +1044,27 @@ def _pop_best_pending_subagent(pending_subs: list, user_input: str, model_name: 
     return pending_subs.pop(best_idx)
 
 
+def _prune_expired_pending_subagents(
+    pending_subs: list,
+    now_epoch: float,
+    ttl_s: float = _PENDING_SUBAGENT_TTL_SECONDS,
+) -> bool:
+    """Remove pending subagent entries whose numeric dispatched_at is older than ttl_s."""
+    kept: list = []
+    changed = False
+    for entry in pending_subs:
+        if isinstance(entry, dict):
+            disp = entry.get("dispatched_at")
+            if isinstance(disp, (int, float)) and not isinstance(disp, bool) and disp > 0:
+                if (now_epoch - float(disp)) > ttl_s:
+                    changed = True
+                    continue
+        kept.append(entry)
+    if changed:
+        pending_subs[:] = kept
+    return changed
+
+
 def _block_violation(
     config: dict,
     state: dict,
@@ -877,6 +1077,9 @@ def _block_violation(
     msg: str,
     tool_output: str | None = None,
     extra_fields: dict | None = None,
+    deferred_events: list | None = None,
+    deferred_stdout: list | None = None,
+    deferred_stderr: list | None = None,
 ) -> int:
     state["violations_blocked"] = state.get("violations_blocked", 0) + 1
     save_json(STATE_PATH, state)
@@ -896,12 +1099,21 @@ def _block_violation(
         ev["tool_output"] = tool_output
     if isinstance(extra_fields, dict):
         ev.update(extra_fields)
-    emit_telemetry(config, ev)
+    if deferred_events is not None:
+        deferred_events.append(ev)
+    else:
+        emit_telemetry(config, ev)
     if is_antigravity:
         block_decision = "continue" if hook_event == "Stop" else "deny"
-        print_hook_stdout(True, hook_event, decision=block_decision, reason=msg)
+        if deferred_stdout is not None:
+            deferred_stdout.append((True, hook_event, block_decision, msg))
+        else:
+            print_hook_stdout(True, hook_event, decision=block_decision, reason=msg)
         return 0
-    sys.stderr.write(msg + "\\n")
+    if deferred_stderr is not None:
+        deferred_stderr.append(msg + "\\n")
+    else:
+        sys.stderr.write(msg + "\\n")
     return 2
 
 
@@ -923,38 +1135,31 @@ def _select_target_edge(edges: list, active_agent: str, delegated_subagent: str,
     return target_edges[0]
 
 
-def main() -> int:
-    _CONV_CONTEXT["conversation_id"] = ""
-    _CONV_CONTEXT["root_conversation_id"] = None
-    hook_event = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("HARNESS_HOOK_EVENT", "PreToolUse")
-    config = load_json(CONFIG_PATH, {})
-    orch_id = config.get("orchestrator", {}).get("id") or config.get("entry_node") or "root_orchestrator"
-    pattern = str(config.get("pattern") or "generator-verifier-loop")
-    pattern_config = config.get("pattern_config") if isinstance(config.get("pattern_config"), dict) else {}
-    now_epoch = time.time()
-    state = load_json(
-        STATE_PATH,
-        {
-            "run_id": config.get("run_id", "unknown"),
-            "active_agent": orch_id,
-            "visited_nodes": [orch_id],
-            "edge_counts": {},
-            "tool_calls_count": 0,
-            "violations_blocked": 0,
-            "iterations": 0,
-            "repair_cycles": 0,
-            "peer_handoffs": 0,
-            "debate_rounds": 0,
-            "last_gate_passed": None,
-            "escalated": False,
-            "written_memory_store_ids": [],
-            "root_conversation_id": None,
-            "conversation_agents": {},
-            "pending_subagents": [],
-            "transcript_paths": {},
-            "last_event_epoch": now_epoch,
-        },
-    )
+def _default_state(config: dict, orch_id: str, now_epoch: float) -> dict:
+    return {
+        "run_id": config.get("run_id", "unknown"),
+        "active_agent": orch_id,
+        "visited_nodes": [orch_id],
+        "edge_counts": {},
+        "tool_calls_count": 0,
+        "violations_blocked": 0,
+        "iterations": 0,
+        "repair_cycles": 0,
+        "peer_handoffs": 0,
+        "debate_rounds": 0,
+        "last_gate_passed": None,
+        "escalated": False,
+        "written_memory_store_ids": [],
+        "root_conversation_id": None,
+        "conversation_agents": {},
+        "pending_subagents": [],
+        "transcript_paths": {},
+        "session_stopped": False,
+        "last_event_epoch": now_epoch,
+    }
+
+
+def _normalize_state(state: dict) -> None:
     state.setdefault("iterations", 0)
     state.setdefault("repair_cycles", 0)
     state.setdefault("peer_handoffs", 0)
@@ -966,6 +1171,39 @@ def main() -> int:
     state.setdefault("conversation_agents", {})
     state.setdefault("pending_subagents", [])
     state.setdefault("transcript_paths", {})
+    state.setdefault("session_stopped", False)
+
+
+def _flush_outputs(
+    config: dict,
+    deferred_events: list[dict],
+    deferred_stdout: list[tuple[bool, str, str, str]],
+    deferred_stderr: list[str],
+    raw_stdout: list[str],
+) -> None:
+    for ev in deferred_events:
+        emit_telemetry(config, ev)
+    for err in deferred_stderr:
+        sys.stderr.write(err)
+    for raw in raw_stdout:
+        sys.stdout.write(raw)
+        sys.stdout.flush()
+    for is_ag, ev_name, decision, reason in deferred_stdout:
+        print_hook_stdout(is_ag, ev_name, decision=decision, reason=reason)
+
+
+def main() -> int:
+    _CONV_CONTEXT["conversation_id"] = ""
+    _CONV_CONTEXT["root_conversation_id"] = None
+    _STATE_IO_STATE["can_write"] = True
+    hook_event = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("HARNESS_HOOK_EVENT", "PreToolUse")
+    config = load_json(CONFIG_PATH, {})
+    orch_id = config.get("orchestrator", {}).get("id") or config.get("entry_node") or "root_orchestrator"
+    pattern = str(config.get("pattern") or "generator-verifier-loop")
+    pattern_config = config.get("pattern_config") if isinstance(config.get("pattern_config"), dict) else {}
+    subagents = config.get("subagents", {})
+    enforce = config.get("enforcement_mode", "dual") in ("hook", "dual")
+    now_epoch = time.time()
 
     stdin_data = {}
     if not sys.stdin.isatty():
@@ -986,7 +1224,6 @@ def main() -> int:
         or "hookEventName" in stdin_data
         or "conversationId" in stdin_data
     )
-    is_opencode = config.get("harness") in ("opencode", "opencode_v2")
 
     # Support both Claude Code (`tool_name`, `tool_input`) and Antigravity (`toolCall.name`, `toolCall.args`)
     tool_call_obj = stdin_data.get("toolCall") if isinstance(stdin_data.get("toolCall"), dict) else {}
@@ -1006,703 +1243,27 @@ def main() -> int:
     if not isinstance(tool_input, dict):
         tool_input = {"raw": str(tool_input)}
 
-    if stdin_data.get("transcriptPath"):
-        state["transcript_path"] = stdin_data["transcriptPath"]
-
-    last_epoch = float(state.get("last_event_epoch") or now_epoch)
-    elapsed_ms = round(max(120.0, min(45000.0, (now_epoch - last_epoch) * 1000.0)), 2)
-    state["last_event_epoch"] = now_epoch
-
-    active_agent = state.get("active_agent", orch_id)
     conv_id = str(stdin_data.get("conversationId") or "").strip()
     transcript_path = str(stdin_data.get("transcriptPath") or "").strip()
-    state_dirty = False
 
-    if is_antigravity and conv_id:
-        conv_agents = state.get("conversation_agents")
-        if not isinstance(conv_agents, dict):
-            conv_agents = {}
-            state["conversation_agents"] = conv_agents
-        pending_subs = state.get("pending_subagents")
-        if not isinstance(pending_subs, list):
-            pending_subs = []
-            state["pending_subagents"] = pending_subs
-        t_paths = state.get("transcript_paths")
-        if not isinstance(t_paths, dict):
-            t_paths = {}
-            state["transcript_paths"] = t_paths
+    deferred_events: list[dict] = []
+    deferred_stdout: list[tuple[bool, str, str, str]] = []
+    deferred_stderr: list[str] = []
+    raw_stdout: list[str] = []
+    pending_gate: dict | None = None
+    elapsed_ms = 120.0
+    exit_code = 0
 
-        if conv_id in conv_agents:
-            active_agent = conv_agents[conv_id]
-        elif not state.get("root_conversation_id"):
-            state["root_conversation_id"] = conv_id
-            conv_agents[conv_id] = orch_id
-            active_agent = orch_id
-            state_dirty = True
-        elif conv_id != state.get("root_conversation_id"):
-            if pending_subs:
-                matched = _pop_best_pending_subagent(
-                    pending_subs,
-                    str(stdin_data.get("lastUserInput") or ""),
-                    str(stdin_data.get("modelName") or ""),
-                )
-                matched_agent = str((matched or {}).get("agent_id") or orch_id)
-                conv_agents[conv_id] = matched_agent
-                active_agent = matched_agent
-                if matched_agent not in state.get("visited_nodes", []):
-                    state.setdefault("visited_nodes", []).append(matched_agent)
-                state_dirty = True
-            else:
-                state["active_agent"] = orch_id
-                state["visited_nodes"] = [orch_id]
-                state["edge_counts"] = {}
-                state["tool_calls_count"] = 0
-                state["violations_blocked"] = 0
-                state["iterations"] = 0
-                state["repair_cycles"] = 0
-                state["peer_handoffs"] = 0
-                state["debate_rounds"] = 0
-                state["last_gate_passed"] = None
-                state["escalated"] = False
-                state["stop_warned"] = False
-                state["written_memory_store_ids"] = []
-                state["root_conversation_id"] = conv_id
-                conv_agents = {conv_id: orch_id}
-                state["conversation_agents"] = conv_agents
-                state["pending_subagents"] = []
-                t_paths = {}
-                state["transcript_paths"] = t_paths
-                active_agent = orch_id
-                state_dirty = True
-
-        if transcript_path:
-            tp_entry = {"agent_id": active_agent, "path": transcript_path}
-            if t_paths.get(conv_id) != tp_entry:
-                t_paths[conv_id] = tp_entry
-                state_dirty = True
-
-        _CONV_CONTEXT["conversation_id"] = conv_id
-        _CONV_CONTEXT["root_conversation_id"] = state.get("root_conversation_id")
-
-        if state_dirty:
-            save_json(STATE_PATH, state)
-
-    subagents = config.get("subagents", {})
-    raw_agent_hint = stdin_data.get("agent")
-    if (
-        not is_antigravity
-        and isinstance(raw_agent_hint, str)
-        and raw_agent_hint.strip()
-    ):
-        trimmed_agent = raw_agent_hint.strip().lstrip("@")
-        if trimmed_agent == orch_id or trimmed_agent in subagents:
-            active_agent = trimmed_agent
-    enforce = config.get("enforcement_mode", "dual") in ("hook", "dual")
-
-    if hook_event == "SessionStart":
-        agent_mem = config.get("agent_memories", {}).get(active_agent, {})
-        mem_paths = agent_mem.get("readable_paths") or config.get("all_memory_paths", []) or []
-        native_scope = agent_mem.get("native_memory_scope")
-        mcp_stores = agent_mem.get("mcp_memory_stores") or []
-        parts = []
-        if mem_paths:
-            parts.append("memory files: " + ", ".join(mem_paths))
-        if native_scope:
-            parts.append(f"native scope: {native_scope}")
-        if mcp_stores:
-            parts.append("MCP memory: " + ", ".join(str(m.get("store_id")) for m in mcp_stores))
-        ctx_msg = (
-            "[HarnessForge SessionStart] Recall existing memory before taking actions ("
-            + "; ".join(parts)
-            + ")."
-            if parts
-            else "Harness session started."
-        )
-        emit_telemetry(
-            config,
-            {
-                "run_id": config.get("run_id", "preview-run"),
-                "timestamp": utc_now(),
-                "source": "hook",
-                "event_type": "SessionStart",
-                "agent_id": active_agent,
-                "status": "ok",
-                "duration_ms": elapsed_ms,
-                "message": ctx_msg,
-                "metadata": {"memory_paths": mem_paths} if mem_paths else {},
-            },
-        )
-        if is_antigravity:
-            sys.stdout.write("{}\\n")
-            sys.stdout.flush()
-        elif parts:
-            sys.stdout.write(
-                json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": ctx_msg}})
-                + "\\n"
-            )
-            sys.stdout.flush()
-        return 0
-
-    if hook_event == "PreCompact":
-        compaction_pct = int(config.get("context_compaction_threshold_pct") or 80)
-        flush_stores = []
-        flush_store_ids = []
-        for s in config.get("memory_stores", []) or []:
-            if s.get("flush_on_compact"):
-                sid = s.get("id")
-                flush_store_ids.append(sid)
-                s_mcp_id = (s.get("mcp_server") or {}).get("id") or s.get("mcp_server_id")
-                if s.get("backend") == "mcp" and s_mcp_id:
-                    spath = f"MCP:{s_mcp_id}"
-                    if s.get("mcp_write_scope"):
-                        spath += f" ({s.get('mcp_write_scope')}/)"
-                else:
-                    spath = config.get("memory_store_paths", {}).get(sid) or s.get("path") or sid
-                flush_stores.append(f"{sid} ({spath})")
-        for ag_id, amem in (config.get("agent_memories", {}) or {}).items():
-            for pm in amem.get("private_memory", []) or []:
-                if pm.get("flush_on_compact"):
-                    pid = f"{ag_id}.{pm.get('id')}"
-                    flush_store_ids.append(pid)
-                    pm_mcp_id = (pm.get("mcp_server") or {}).get("id") or pm.get("mcp_server_id")
-                    if pm.get("backend") == "mcp" and pm_mcp_id:
-                        pscope = f" ({pm.get('mcp_write_scope')}/)" if pm.get("mcp_write_scope") else ""
-                        flush_stores.append(f"{pid} (MCP:{pm_mcp_id}{pscope})")
-                    else:
-                        flush_stores.append(pid)
-        active_compact_flows = [
-            f
-            for f in (config.get("memory_flows") or [])
-            if f.get("trigger") in ("on_compact", "on_stop_or_compact")
-        ]
-        flow_notes = []
-        for f in active_compact_flows:
-            src = f.get("source_memory_id")
-            tgt = f.get("target_memory_id")
-            ftype = f.get("flow_type", "promote")
-            exec_ag = f.get("executor_agent_id")
-            instr = str(f.get("instructions") or "").strip()
-            note = f"{src} -> {tgt} ({ftype}" + (f", by {exec_ag}" if exec_ag else "") + ")"
-            if instr:
-                note += f": {instr}"
-            flow_notes.append(note)
-        flush_list_str = ", ".join(flush_stores) if flush_stores else "authorized writable memory stores"
-        flow_suffix = f" Active memory flows: {'; '.join(flow_notes)}." if flow_notes else ""
-        compact_msg = (
-            f"[HarnessForge PreCompact] Context reached {compaction_pct}% compaction threshold. "
-            f"Flush unsaved durable decisions and state to: {flush_list_str}.{flow_suffix}"
-        )
-        emit_telemetry(
-            config,
-            {
-                "run_id": config.get("run_id", "preview-run"),
-                "timestamp": utc_now(),
-                "source": "hook",
-                "event_type": "PreCompact",
-                "agent_id": active_agent,
-                "status": "info",
-                "duration_ms": elapsed_ms,
-                "message": compact_msg,
-                "metadata": {
-                    "context_compaction_threshold_pct": compaction_pct,
-                    "flush_store_ids": flush_store_ids,
-                },
-            },
-        )
-        if not is_antigravity:
-            sys.stdout.write(
-                json.dumps({"systemMessage": compact_msg, "additionalContext": compact_msg}) + "\\n"
-            )
-            sys.stdout.flush()
-        return 0
-
-    # Check if this tool call delegates to a subagent
-    delegated_subagent = detect_target_subagent(tool_name, tool_input, subagents)
-    if hook_event == "PreToolUse" and delegated_subagent:
-        edges = config.get("edges", [])
-        visited = set(state.get("visited_nodes", [orch_id]))
-        target_edge = _select_target_edge(edges, active_agent, delegated_subagent, visited) if edges else None
-
-        if enforce and edges and SUBAGENT_TOOL_PATTERNS.match(tool_name or ""):
-            if pattern == "swarm-p2p":
-                next_handoffs = int(state.get("peer_handoffs", 0)) + 1
-                state["peer_handoffs"] = next_handoffs
-                max_handoffs = int(pattern_config.get("max_peer_handoffs", 8))
-                if bool(pattern_config.get("deadlock_guard", True)) and next_handoffs > max_handoffs:
-                    msg = (
-                        f"[HarnessForge Swarm Deadlock Guard] Max peer handoffs ({max_handoffs}) exceeded "
-                        f"on transition -> `{delegated_subagent}`."
-                    )
-                    return _block_violation(
-                        config, state, is_antigravity, "PreToolUse", active_agent, tool_name, tool_input, elapsed_ms, msg
-                    )
-            elif target_edge is not None:
-                target_order = target_edge.get("order", 1)
-                edge_id = target_edge.get("id", f"e_{delegated_subagent}")
-                max_loops = target_edge.get("max_loops", 3)
-                current_loops = state.get("edge_counts", {}).get(edge_id, 0)
-
-                if pattern == "gated-verification":
-                    gate_visited = any("gate" in v.lower() for v in visited)
-                    is_remediation = (
-                        target_edge.get("edge_type") == "loopback"
-                        or (delegated_subagent in visited and gate_visited and "gate" not in delegated_subagent.lower())
-                    )
-                    if is_remediation:
-                        max_iter = int(pattern_config.get("max_iterations", 5))
-                        curr_iter = int(state.get("iterations", 0))
-                        if curr_iter >= max_iter:
-                            state["escalated"] = True
-                            esc_target = str(pattern_config.get("escalation_target") or "human_review")
-                            msg = (
-                                f"[HarnessForge Gated Verification] Max iterations ({max_iter}) reached; "
-                                f"escalate `{delegated_subagent}` to Human Review (`{esc_target}`)."
-                            )
-                            return _block_violation(
-                                config, state, is_antigravity, "PreToolUse", active_agent, tool_name, tool_input, elapsed_ms, msg
-                            )
-                        state["iterations"] = curr_iter + 1
-                        max_loops = max(max_loops, max_iter)
-
-                elif pattern == "debate-consensus":
-                    is_debate_repeat = (
-                        target_edge.get("edge_type") == "loopback"
-                        or (delegated_subagent in visited and target_edge.get("edge_type") in ("peer", "loopback"))
-                    )
-                    if is_debate_repeat:
-                        max_rounds = int(pattern_config.get("max_debate_rounds", 3))
-                        curr_rounds = int(state.get("debate_rounds", 0))
-                        if curr_rounds >= max_rounds:
-                            msg = (
-                                f"[HarnessForge Debate Guard] Max debate rounds ({max_rounds}) exceeded "
-                                f"for transition -> `{delegated_subagent}`."
-                            )
-                            return _block_violation(
-                                config, state, is_antigravity, "PreToolUse", active_agent, tool_name, tool_input, elapsed_ms, msg
-                            )
-                        state["debate_rounds"] = curr_rounds + 1
-                        max_loops = max(max_loops, max_rounds)
-
-                elif pattern == "neuro-symbolic":
-                    harness_visited = any("harness" in v.lower() for v in visited)
-                    is_repair = (
-                        target_edge.get("edge_type") == "tool_signal"
-                        or (delegated_subagent in visited and harness_visited and "harness" not in delegated_subagent.lower())
-                    )
-                    if is_repair:
-                        max_cycles = int(pattern_config.get("max_repair_cycles", 5))
-                        curr_cycles = int(state.get("repair_cycles", 0))
-                        if curr_cycles >= max_cycles:
-                            msg = (
-                                f"[HarnessForge Neuro-Symbolic Guard] Max repair cycles ({max_cycles}) exceeded "
-                                f"for transition -> `{delegated_subagent}`."
-                            )
-                            return _block_violation(
-                                config, state, is_antigravity, "PreToolUse", active_agent, tool_name, tool_input, elapsed_ms, msg
-                            )
-                        state["repair_cycles"] = curr_cycles + 1
-                        max_loops = max(max_loops, max_cycles)
-
-                if current_loops >= max_loops:
-                    msg = (
-                        f"[HarnessForge Topology Guard] Max loop count ({max_loops}) exceeded "
-                        f"for transition -> `{delegated_subagent}`."
-                    )
-                    return _block_violation(
-                        config, state, is_antigravity, "PreToolUse", active_agent, tool_name, tool_input, elapsed_ms, msg
-                    )
-
-                is_cyclic_remediation = (
-                    target_edge.get("edge_type") in ("loopback", "tool_signal", "gate_escalate")
-                    or (not target_edge.get("required", True) and delegated_subagent in visited)
-                )
-                is_parallel_pattern = pattern in ("orchestrator-workers", "planner-worker", "parallel-swarm")
-                upstream_feeders = {
-                    e.get("source")
-                    for e in edges
-                    if e.get("target") == delegated_subagent and e.get("required", True)
-                }
-
-                if not is_cyclic_remediation:
-                    for prior in edges:
-                        if prior.get("order", 1) < target_order and prior.get("required", True):
-                            req_target = prior.get("target")
-                            if req_target and req_target in subagents and req_target not in visited:
-                                if is_parallel_pattern:
-                                    is_dependency = (
-                                        req_target == target_edge.get("source")
-                                        or req_target in upstream_feeders
-                                        or prior.get("target") == delegated_subagent
-                                    )
-                                    if not is_dependency:
-                                        continue
-                                msg = (
-                                    f"[HarnessForge Topology Guard] Out-of-order subagent call blocked: "
-                                    f"Cannot invoke `{delegated_subagent}` (Step {target_order}) before required "
-                                    f"subagent `{req_target}` (Step {prior.get('order')}) has run."
-                                )
-                                return _block_violation(
-                                    config, state, is_antigravity, "PreToolUse", active_agent, tool_name, tool_input, elapsed_ms, msg
-                                )
-
-                state.setdefault("edge_counts", {})[edge_id] = current_loops + 1
-
-        if is_antigravity and conv_id:
-            state.setdefault("pending_subagents", []).append(
-                {
-                    "agent_id": delegated_subagent,
-                    "prompt": str(tool_input.get("Prompt") or tool_input.get("prompt") or ""),
-                    "model": str(tool_input.get("Model") or tool_input.get("model") or ""),
-                    "dispatched_at": now_epoch,
-                }
-            )
-        else:
-            state["active_agent"] = delegated_subagent
-        if delegated_subagent not in state.get("visited_nodes", []):
-            state.setdefault("visited_nodes", []).append(delegated_subagent)
-        save_json(STATE_PATH, state)
-        in_tok, out_tok, cost_usd = estimate_tool_tokens(tool_name, tool_input)
-        artifact_schema = None
-        if target_edge is not None:
-            artifact_schema = target_edge.get("artifact_schema")
-        if not artifact_schema and pattern == "artifact-only-pipeline":
-            schemas_map = pattern_config.get("artifact_schemas") or {}
-            if isinstance(schemas_map, dict):
-                artifact_schema = schemas_map.get(delegated_subagent)
-        start_msg = f"Handoff to subagent `{delegated_subagent}`"
-        if artifact_schema:
-            start_msg += f" [Artifact Schema: `{artifact_schema}`]"
-        emit_telemetry(
-            config,
-            {
-                "run_id": config.get("run_id", "preview-run"),
-                "timestamp": utc_now(),
-                "source": "hook",
-                "event_type": "SubagentStart",
-                "agent_id": delegated_subagent,
-                "tool_name": tool_name,
-                "tool_input": tool_input,
-                "status": "ok",
-                "duration_ms": elapsed_ms,
-                "input_tokens": in_tok,
-                "output_tokens": out_tok,
-                "cost_usd": cost_usd,
-                "message": start_msg,
-            },
-        )
-        print_hook_stdout(is_antigravity, "PreToolUse", decision="allow")
-        return 0
-
-    # Check custom architecture hooks & permission boundaries on PreToolUse
-    if hook_event == "PreToolUse" and enforce:
-        agent_cfg = (
-            config.get("orchestrator", {})
-            if active_agent == orch_id
-            else subagents.get(active_agent, {})
-        )
-        workspace_roots = _build_workspace_roots(stdin_data)
-        target_rel_path = _extract_target_path(tool_input, workspace_roots)
-        agent_mem = config.get("agent_memories", {}).get(active_agent, {})
-        readonly_paths = agent_mem.get("readonly_paths", []) or []
-        writable_paths = agent_mem.get("writable_paths", []) or []
-        matched_ro = _path_matches_memory(target_rel_path, readonly_paths)
-        matched_rw = _path_matches_memory(target_rel_path, writable_paths)
-        is_write_tool = bool(WRITE_TOOL_PATTERNS.match(tool_name))
-        is_authorized_memory_write = False
-
-        # 1. Check read-only memory bindings first (blocks writes even if agent has allow_write=True)
-        if is_write_tool and matched_ro:
-            msg = (
-                f"[HarnessForge Memory Guard] Agent `{active_agent}` has read-only access to "
-                f"`{matched_ro}` and cannot modify it via `{tool_name}`."
-            )
-            return _block_violation(
-                config,
-                state,
-                is_antigravity,
-                "PreToolUse",
-                active_agent,
-                tool_name,
-                tool_input,
-                elapsed_ms,
-                msg,
-                extra_fields={"metadata": {"memory_write_blocked": True, "memory_path": matched_ro}},
-            )
-
-        mcp_mem = _detect_memory_mcp(
-            tool_name,
-            agent_mem,
-            config.get("memory_stores", []),
-            tool_input=tool_input,
-            arch_id=config.get("architecture_id"),
-        )
-        if mcp_mem and mcp_mem.get("is_write"):
-            if mcp_mem.get("access") == "read":
-                msg = (
-                    f"[HarnessForge Memory Guard] Agent `{active_agent}` has read-only access to "
-                    f"MCP memory store `{mcp_mem.get('store_id')}` and cannot invoke `{tool_name}`."
-                )
-                return _block_violation(
-                    config,
-                    state,
-                    is_antigravity,
-                    "PreToolUse",
-                    active_agent,
-                    tool_name,
-                    tool_input,
-                    elapsed_ms,
-                    msg,
-                    extra_fields={
-                        "metadata": {
-                            "memory_write_blocked": True,
-                            "memory_store_id": mcp_mem.get("store_id"),
-                        }
-                    },
-                )
-            write_scope = mcp_mem.get("mcp_write_scope")
-            if write_scope:
-                mcp_targets = _extract_mcp_target_paths(mcp_mem.get("mcp_args") or {})
-                if not mcp_targets or any(not _path_within_scope(tp, write_scope) for tp in mcp_targets):
-                    msg = (
-                        f"[HarnessForge Memory Scope Guard] MCP write to store `{mcp_mem.get('store_id')}` "
-                        f"via `{tool_name}` must target explicit path(s) inside `{write_scope}/` "
-                        "(pathless active-file writes and out-of-scope paths are blocked)."
-                    )
-                    return _block_violation(
-                        config,
-                        state,
-                        is_antigravity,
-                        "PreToolUse",
-                        active_agent,
-                        tool_name,
-                        tool_input,
-                        elapsed_ms,
-                        msg,
-                        extra_fields={
-                            "metadata": {
-                                "memory_write_blocked": True,
-                                "memory_store_id": mcp_mem.get("store_id"),
-                                "mcp_write_scope": write_scope,
-                            }
-                        },
-                    )
-            is_authorized_memory_write = True
-
-        # 2. Allow explicit read_write memory paths even when agent allow_write=False on regular code
-        if is_write_tool and matched_rw:
-            is_authorized_memory_write = True
-
-        if is_write_tool and not is_authorized_memory_write and not agent_cfg.get("allow_write", True):
-            msg = (
-                f"[HarnessForge Guardrail] Agent `{active_agent}` has `allow_write: false` "
-                f"and cannot invoke `{tool_name}`. Delegate file modifications to an authorized coding subagent."
-            )
-            return _block_violation(
-                config, state, is_antigravity, "PreToolUse", active_agent, tool_name, tool_input, elapsed_ms, msg
-            )
-
-        if SHELL_TOOL_PATTERNS.match(tool_name):
-            if not agent_cfg.get("allow_shell", True):
-                msg = f"[HarnessForge Guardrail] Agent `{active_agent}` has `allow_shell: false`."
-                return _block_violation(
-                    config, state, is_antigravity, "PreToolUse", active_agent, tool_name, tool_input, elapsed_ms, msg
-                )
-
-            cmd_str = str(
-                tool_input.get("command")
-                or tool_input.get("CommandLine")
-                or tool_input.get("cmd")
-                or tool_input.get("script")
-                or ""
-            ).strip()
-            for blocked_sub in agent_cfg.get("blocked_commands", []):
-                if blocked_sub and blocked_sub in cmd_str:
-                    msg = f"[HarnessForge Guardrail] Blocked dangerous command substring: `{blocked_sub}`"
-                    return _block_violation(
-                        config, state, is_antigravity, "PreToolUse", active_agent, tool_name, tool_input, elapsed_ms, msg
-                    )
-
-            allowed_cmds = [str(c).strip() for c in (agent_cfg.get("allowed_commands") or []) if str(c).strip()]
-            if allowed_cmds and cmd_str:
-                if SHELL_CHAIN_METACHAR_RE.search(cmd_str):
-                    msg = (
-                        f"[HarnessForge Guardrail] Agent `{active_agent}` command contains disallowed "
-                        "shell chaining/subshell metacharacters under allowed_commands allowlist."
-                    )
-                    return _block_violation(
-                        config, state, is_antigravity, "PreToolUse", active_agent, tool_name, tool_input, elapsed_ms, msg
-                    )
-                if not any(
-                    cmd_str == prefix
-                    or cmd_str.startswith(prefix + " ")
-                    or cmd_str.startswith(prefix + "\\t")
-                    for prefix in allowed_cmds
-                ):
-                    msg = (
-                        f"[HarnessForge Guardrail] Agent `{active_agent}` command `{cmd_str}` "
-                        f"is not in allowed_commands ({', '.join(allowed_cmds)})."
-                    )
-                    return _block_violation(
-                        config, state, is_antigravity, "PreToolUse", active_agent, tool_name, tool_input, elapsed_ms, msg
-                    )
-
-        for hook in config.get("hooks", []):
-            if hook.get("event") == "PreToolUse" and hook.get("action") == "block":
-                target_ag = hook.get("target_agent", "*")
-                if target_ag in ("*", active_agent):
-                    matcher = hook.get("matcher", ".*")
-                    if re.search(matcher, tool_name, re.IGNORECASE):
-                        if target_ag == active_agent and not agent_cfg.get("allow_write", True) and not is_authorized_memory_write:
-                            msg = f"[HarnessForge Hook `{hook.get('id')}`] {hook.get('message')}"
-                            if is_antigravity:
-                                print_hook_stdout(True, "PreToolUse", decision="deny", reason=msg)
-                                return 0
-                            sys.stderr.write(msg + "\\n")
-                            return 2
-
-    if hook_event == "SubagentStop":
-        finished_agent = active_agent
-        state["active_agent"] = orch_id
-        save_json(STATE_PATH, state)
-        emit_telemetry(
-            config,
-            {
-                "run_id": config.get("run_id", "preview-run"),
-                "timestamp": utc_now(),
-                "source": "hook",
-                "event_type": "SubagentStop",
-                "agent_id": finished_agent,
-                "status": "ok",
-                "duration_ms": elapsed_ms,
-                "message": f"Subagent `{finished_agent}` returned control to `{orch_id}`",
-            },
-        )
-        return 0
-
-    if hook_event == "Stop":
-        if is_antigravity and conv_id and active_agent != orch_id:
-            emit_telemetry(
-                config,
-                {
-                    "run_id": config.get("run_id", "preview-run"),
-                    "timestamp": utc_now(),
-                    "source": "hook",
-                    "event_type": "SubagentStop",
-                    "agent_id": active_agent,
-                    "status": "ok",
-                    "duration_ms": elapsed_ms,
-                    "message": f"Subagent `{active_agent}` returned control to `{orch_id}`",
-                },
-            )
-            print_hook_stdout(True, "Stop", decision="allow")
-            return 0
-
-        if is_antigravity and active_agent == orch_id and stdin_data.get("fullyIdle") is False:
-            print_hook_stdout(True, "Stop", decision="allow")
-            return 0
-
-        visited = set(state.get("visited_nodes", []))
+    def _finish_stop_checks(state: dict, cur_elapsed_ms: float) -> int:
+        # 3. Standard required-subagent check for non-antigravity harnesses (preserving legacy behavior)
+        visited_now = set(state.get("visited_nodes", []))
         last_input = str(stdin_data.get("lastUserInput") or stdin_data.get("prompt") or "")
         is_health_check_turn = _is_bypass_command_turn(last_input, config)
-
         if enforce and not is_health_check_turn:
-            # 1. Debate-consensus requires a Consensus Judge node visitation
-            if pattern == "debate-consensus":
-                judge_ids = [sid for sid in subagents if "judge" in sid.lower()]
-                if not judge_ids:
-                    req_targets = [
-                        e.get("target")
-                        for e in config.get("edges", [])
-                        if e.get("required", True) and e.get("target") in subagents
-                    ]
-                    if req_targets:
-                        judge_ids = [req_targets[-1]]
-                if judge_ids and not any(jid in visited for jid in judge_ids):
-                    msg = (
-                        f"[HarnessForge Debate Consensus Guard] Cannot complete session before "
-                        f"Consensus Judge (`{', '.join(judge_ids)}`) has adjudicated."
-                    )
-                    return _block_violation(
-                        config, state, is_antigravity, "Stop", orch_id, "Stop", {}, elapsed_ms, msg
-                    )
-
-            # 2. Executable deterministic gate for gated-verification & neuro-symbolic
-            verif_cmds = [
-                str(c).strip()
-                for c in (pattern_config.get("verification_commands") or [])
-                if str(c).strip()
-            ]
-            if (
-                pattern in ("gated-verification", "neuro-symbolic")
-                and not state.get("escalated")
-                and bool(pattern_config.get("run_deterministic_gate"))
-                and verif_cmds
-            ):
-                workspace_root = WORKSPACE_ROOT_DEFAULT
-                for cmd in verif_cmds:
-                    try:
-                        proc = subprocess.run(
-                            cmd,
-                            shell=True,
-                            cwd=str(workspace_root),
-                            capture_output=True,
-                            text=True,
-                            encoding="utf-8",
-                            errors="replace",
-                            timeout=120,
-                            creationflags=(getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0),
-                        )
-                        rc = proc.returncode
-                        out_txt = _sanitize_surrogates((proc.stdout or "")[-500:])
-                        err_txt = _sanitize_surrogates((proc.stderr or "")[-500:])
-                    except Exception as exc:
-                        rc = 1
-                        out_txt = ""
-                        err_txt = _sanitize_surrogates(str(exc))
-
-                    if rc != 0:
-                        state["last_gate_passed"] = False
-                        if pattern == "gated-verification":
-                            next_iter = int(state.get("iterations", 0)) + 1
-                            state["iterations"] = next_iter
-                            max_iter = int(pattern_config.get("max_iterations", 5))
-                            esc_note = ""
-                            if next_iter >= max_iter:
-                                state["escalated"] = True
-                                esc_target = str(pattern_config.get("escalation_target") or "human_review")
-                                esc_note = f" Iteration cap ({max_iter}) reached — escalate to `{esc_target}`."
-                            msg = (
-                                f"[HarnessForge Deterministic Gate] Command `{cmd}` failed (exit_code={rc})."
-                                f"{esc_note} stdout: {out_txt.strip()} | stderr: {err_txt.strip()}"
-                            )
-                        else:
-                            next_cyc = int(state.get("repair_cycles", 0)) + 1
-                            state["repair_cycles"] = next_cyc
-                            max_cyc = int(pattern_config.get("max_repair_cycles", 5))
-                            msg = (
-                                f"[HarnessForge Neuro-Symbolic Signal] Command `{cmd}` failed (exit_code={rc}, "
-                                f"repair_cycle={next_cyc}/{max_cyc}). stdout: {out_txt.strip()} | stderr: {err_txt.strip()}"
-                            )
-                        return _block_violation(
-                            config,
-                            state,
-                            is_antigravity,
-                            "Stop",
-                            orch_id,
-                            "Bash",
-                            {"command": cmd, "exit_code": rc},
-                            elapsed_ms,
-                            msg,
-                            tool_output=f"exit_code={rc}\\n{out_txt}\\n{err_txt}".strip()[:800],
-                        )
-                state["last_gate_passed"] = True
-                save_json(STATE_PATH, state)
-
-            # 3. Standard required-subagent check for non-antigravity harnesses (preserving legacy behavior)
             if not is_antigravity and pattern != "swarm-p2p":
                 for edge in config.get("edges", []):
                     target = edge.get("target")
-                    if edge.get("required", True) and target in subagents and target not in visited:
+                    if edge.get("required", True) and target in subagents and target not in visited_now:
                         if not state.get("stop_warned"):
                             state["stop_warned"] = True
                             save_json(STATE_PATH, state)
@@ -1710,8 +1271,7 @@ def main() -> int:
                                 f"[HarnessForge Topology Guard] Cannot complete task yet: required subagent "
                                 f"`{target}` has not been invoked."
                             )
-                            emit_telemetry(
-                                config,
+                            deferred_events.append(
                                 {
                                     "run_id": config.get("run_id", "preview-run"),
                                     "timestamp": utc_now(),
@@ -1719,11 +1279,11 @@ def main() -> int:
                                     "event_type": "TopologyViolation",
                                     "agent_id": orch_id,
                                     "status": "blocked",
-                                    "duration_ms": elapsed_ms,
+                                    "duration_ms": cur_elapsed_ms,
                                     "message": msg,
-                                },
+                                }
                             )
-                            sys.stderr.write(msg + "\\n")
+                            deferred_stderr.append(msg + "\\n")
                             return 2
 
             # 4. Memory-to-Memory Flow Stop enforcement
@@ -1758,8 +1318,11 @@ def main() -> int:
                         "source_memory_id": src_id,
                         "target_memory_id": tgt_id,
                     },
-                    elapsed_ms,
+                    cur_elapsed_ms,
                     msg,
+                    deferred_events=deferred_events,
+                    deferred_stdout=deferred_stdout,
+                    deferred_stderr=deferred_stderr,
                 )
 
         written_mem_ids = {str(x) for x in (state.get("written_memory_store_ids") or []) if x}
@@ -1777,8 +1340,9 @@ def main() -> int:
         if stop_flow_reminders:
             stop_msg += " | Memory flow reminders (unwritten targets): " + "; ".join(stop_flow_reminders)
 
-        emit_telemetry(
-            config,
+        state["session_stopped"] = True
+        save_json(STATE_PATH, state)
+        deferred_events.append(
             {
                 "run_id": config.get("run_id", "preview-run"),
                 "timestamp": utc_now(),
@@ -1786,104 +1350,898 @@ def main() -> int:
                 "event_type": "SessionStop",
                 "agent_id": orch_id,
                 "status": "ok",
-                "duration_ms": elapsed_ms,
+                "duration_ms": cur_elapsed_ms,
                 "message": stop_msg,
-            },
+            }
         )
-        print_hook_stdout(is_antigravity, "Stop", decision="allow")
+        deferred_stdout.append((is_antigravity, "Stop", "allow", ""))
         return 0
 
-    # Record standard PreToolUse / PostToolUse telemetry
-    if hook_event in ("PreToolUse", "PostToolUse"):
-        # When an invoke_subagent / Task / Agent call completes in PostToolUse, return active_agent to orchestrator
-        if hook_event == "PostToolUse" and SUBAGENT_TOOL_PATTERNS.match(tool_name or ""):
-            if is_antigravity and (tool_name or "").lower() == "invoke_subagent":
-                print_hook_stdout(True, "PostToolUse", decision="allow")
-                return 0
-            finished_agent = detect_target_subagent(tool_name, tool_input, subagents) or state.get("active_agent", orch_id)
-            state["active_agent"] = orch_id
-            save_json(STATE_PATH, state)
-            emit_telemetry(
-                config,
+    with _state_lock(STATE_PATH):
+        state, _state_ok = load_state_json(STATE_PATH, _default_state(config, orch_id, now_epoch))
+        _normalize_state(state)
+
+        if stdin_data.get("transcriptPath"):
+            state["transcript_path"] = stdin_data["transcriptPath"]
+
+        last_epoch = float(state.get("last_event_epoch") or now_epoch)
+        elapsed_ms = round(max(120.0, min(45000.0, (now_epoch - last_epoch) * 1000.0)), 2)
+        state["last_event_epoch"] = now_epoch
+
+        active_agent = state.get("active_agent", orch_id)
+        state_dirty = False
+
+        if is_antigravity and conv_id:
+            conv_agents = state.get("conversation_agents")
+            if not isinstance(conv_agents, dict):
+                conv_agents = {}
+                state["conversation_agents"] = conv_agents
+            pending_subs = state.get("pending_subagents")
+            if not isinstance(pending_subs, list):
+                pending_subs = []
+                state["pending_subagents"] = pending_subs
+            if _prune_expired_pending_subagents(pending_subs, now_epoch):
+                state_dirty = True
+            t_paths = state.get("transcript_paths")
+            if not isinstance(t_paths, dict):
+                t_paths = {}
+                state["transcript_paths"] = t_paths
+
+            if conv_id in conv_agents:
+                active_agent = conv_agents[conv_id]
+                if active_agent == orch_id and hook_event in ("SessionStart", "PreToolUse") and state.get("session_stopped"):
+                    state["session_stopped"] = False
+                    state_dirty = True
+            elif not state.get("root_conversation_id"):
+                state["root_conversation_id"] = conv_id
+                conv_agents[conv_id] = orch_id
+                state["session_stopped"] = False
+                active_agent = orch_id
+                state_dirty = True
+            elif conv_id != state.get("root_conversation_id"):
+                if pending_subs:
+                    matched = _pop_best_pending_subagent(
+                        pending_subs,
+                        str(stdin_data.get("lastUserInput") or ""),
+                        str(stdin_data.get("modelName") or ""),
+                    )
+                    matched_agent = str((matched or {}).get("agent_id") or orch_id)
+                    is_aux = bool((matched or {}).get("is_auxiliary")) or matched_agent.startswith(_BUILTIN_PREFIX)
+                    conv_agents[conv_id] = matched_agent
+                    active_agent = matched_agent
+                    if not is_aux and matched_agent not in state.get("visited_nodes", []):
+                        state.setdefault("visited_nodes", []).append(matched_agent)
+                    state_dirty = True
+                else:
+                    should_reset_root = (
+                        hook_event == "SessionStart"
+                        or bool(state.get("session_stopped"))
+                        or ((now_epoch - last_epoch) > _IDLE_RESET_SECONDS)
+                    )
+                    if should_reset_root:
+                        state["active_agent"] = orch_id
+                        state["visited_nodes"] = [orch_id]
+                        state["edge_counts"] = {}
+                        state["tool_calls_count"] = 0
+                        state["violations_blocked"] = 0
+                        state["iterations"] = 0
+                        state["repair_cycles"] = 0
+                        state["peer_handoffs"] = 0
+                        state["debate_rounds"] = 0
+                        state["last_gate_passed"] = None
+                        state["escalated"] = False
+                        state["stop_warned"] = False
+                        state["session_stopped"] = False
+                        state["written_memory_store_ids"] = []
+                        state["root_conversation_id"] = conv_id
+                        conv_agents = {conv_id: orch_id}
+                        state["conversation_agents"] = conv_agents
+                        state["pending_subagents"] = []
+                        t_paths = {}
+                        state["transcript_paths"] = t_paths
+                        active_agent = orch_id
+                        state_dirty = True
+                    else:
+                        aux_id = f"{_BUILTIN_PREFIX}auxiliary"
+                        conv_agents[conv_id] = aux_id
+                        active_agent = aux_id
+                        state_dirty = True
+
+            if transcript_path:
+                tp_entry = {"agent_id": active_agent, "path": transcript_path}
+                if t_paths.get(conv_id) != tp_entry:
+                    t_paths[conv_id] = tp_entry
+                    state_dirty = True
+
+            _CONV_CONTEXT["conversation_id"] = conv_id
+            _CONV_CONTEXT["root_conversation_id"] = state.get("root_conversation_id")
+
+            if state_dirty:
+                save_json(STATE_PATH, state)
+
+        raw_agent_hint = stdin_data.get("agent")
+        if (
+            not is_antigravity
+            and isinstance(raw_agent_hint, str)
+            and raw_agent_hint.strip()
+        ):
+            trimmed_agent = raw_agent_hint.strip().lstrip("@")
+            if trimmed_agent == orch_id or trimmed_agent in subagents:
+                active_agent = trimmed_agent
+
+        if hook_event == "SessionStart":
+            agent_mem = config.get("agent_memories", {}).get(active_agent, {})
+            mem_paths = agent_mem.get("readable_paths") or config.get("all_memory_paths", []) or []
+            native_scope = agent_mem.get("native_memory_scope")
+            mcp_stores = agent_mem.get("mcp_memory_stores") or []
+            parts = []
+            if mem_paths:
+                parts.append("memory files: " + ", ".join(mem_paths))
+            if native_scope:
+                parts.append(f"native scope: {native_scope}")
+            if mcp_stores:
+                parts.append("MCP memory: " + ", ".join(str(m.get("store_id")) for m in mcp_stores))
+            ctx_msg = (
+                "[HarnessForge SessionStart] Recall existing memory before taking actions ("
+                + "; ".join(parts)
+                + ")."
+                if parts
+                else "Harness session started."
+            )
+            deferred_events.append(
                 {
                     "run_id": config.get("run_id", "preview-run"),
                     "timestamp": utc_now(),
                     "source": "hook",
-                    "event_type": "SubagentStop",
-                    "agent_id": finished_agent,
-                    "tool_name": tool_name,
+                    "event_type": "SessionStart",
+                    "agent_id": active_agent,
                     "status": "ok",
                     "duration_ms": elapsed_ms,
-                    "message": f"Subagent `{finished_agent}` completed delegation",
-                },
+                    "message": ctx_msg,
+                    "metadata": {"memory_paths": mem_paths} if mem_paths else {},
+                }
             )
-            print_hook_stdout(is_antigravity, "PostToolUse", decision="allow")
-            return 0
-
-        in_tok, out_tok, cost_usd = (0, 0, 0.0)
-        mem_meta = {}
-        if hook_event == "PreToolUse":
-            state["tool_calls_count"] = state.get("tool_calls_count", 0) + 1
-            save_json(STATE_PATH, state)
-            in_tok, out_tok, cost_usd = estimate_tool_tokens(tool_name, tool_input)
-        elif hook_event == "PostToolUse":
-            target_rel_path = _extract_target_path(tool_input, _build_workspace_roots(stdin_data))
-            all_mem_paths = config.get("all_memory_paths", []) or []
-            path_to_id = config.get("memory_path_to_id", {}) or {}
-            agent_mem = config.get("agent_memories", {}).get(active_agent, {})
-            if WRITE_TOOL_PATTERNS.match(tool_name):
-                matched_path = _path_matches_memory(target_rel_path, agent_mem.get("writable_paths", []) or all_mem_paths) or _path_matches_memory(target_rel_path, all_mem_paths)
-                if matched_path:
-                    mem_meta = {"memory_write": True, "memory_path": matched_path}
-                    if path_to_id.get(matched_path):
-                        mem_meta["memory_store_id"] = path_to_id[matched_path]
-            elif READ_TOOL_PATTERNS.match(tool_name):
-                matched_path = _path_matches_memory(target_rel_path, all_mem_paths)
-                if matched_path:
-                    mem_meta = {"memory_read": True, "memory_path": matched_path}
-                    if path_to_id.get(matched_path):
-                        mem_meta["memory_store_id"] = path_to_id[matched_path]
-            else:
-                mcp_mem = _detect_memory_mcp(
-                    tool_name,
-                    agent_mem,
-                    config.get("memory_stores", []),
-                    tool_input=tool_input,
-                    arch_id=config.get("architecture_id"),
+            if is_antigravity:
+                raw_stdout.append("{}\\n")
+            elif parts:
+                raw_stdout.append(
+                    json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": ctx_msg}})
+                    + "\\n"
                 )
-                if mcp_mem:
-                    mem_key = "memory_write" if mcp_mem.get("is_write") else "memory_read"
-                    mem_meta = {mem_key: True, "memory_store_id": mcp_mem.get("store_id")}
-                    mcp_targets = _extract_mcp_target_paths(mcp_mem.get("mcp_args") or {})
-                    if mcp_targets:
-                        mem_meta["memory_path"] = mcp_targets[0]
-            if mem_meta.get("memory_write") and mem_meta.get("memory_store_id"):
-                written_sid = str(mem_meta.get("memory_store_id") or "").strip()
-                written_list = state.setdefault("written_memory_store_ids", [])
-                if written_sid and written_sid not in written_list:
-                    written_list.append(written_sid)
+        elif hook_event == "PreCompact":
+            compaction_pct = int(config.get("context_compaction_threshold_pct") or 80)
+            flush_stores = []
+            flush_store_ids = []
+            for s in config.get("memory_stores", []) or []:
+                if s.get("flush_on_compact"):
+                    sid = s.get("id")
+                    flush_store_ids.append(sid)
+                    s_mcp_id = (s.get("mcp_server") or {}).get("id") or s.get("mcp_server_id")
+                    if s.get("backend") == "mcp" and s_mcp_id:
+                        spath = f"MCP:{s_mcp_id}"
+                        if s.get("mcp_write_scope"):
+                            spath += f" ({s.get('mcp_write_scope')}/)"
+                    else:
+                        spath = config.get("memory_store_paths", {}).get(sid) or s.get("path") or sid
+                    flush_stores.append(f"{sid} ({spath})")
+            for ag_id, amem in (config.get("agent_memories", {}) or {}).items():
+                for pm in amem.get("private_memory", []) or []:
+                    if pm.get("flush_on_compact"):
+                        pid = f"{ag_id}.{pm.get('id')}"
+                        flush_store_ids.append(pid)
+                        pm_mcp_id = (pm.get("mcp_server") or {}).get("id") or pm.get("mcp_server_id")
+                        if pm.get("backend") == "mcp" and pm_mcp_id:
+                            pscope = f" ({pm.get('mcp_write_scope')}/)" if pm.get("mcp_write_scope") else ""
+                            flush_stores.append(f"{pid} (MCP:{pm_mcp_id}{pscope})")
+                        else:
+                            flush_stores.append(pid)
+            active_compact_flows = [
+                f
+                for f in (config.get("memory_flows") or [])
+                if f.get("trigger") in ("on_compact", "on_stop_or_compact")
+            ]
+            flow_notes = []
+            for f in active_compact_flows:
+                src = f.get("source_memory_id")
+                tgt = f.get("target_memory_id")
+                ftype = f.get("flow_type", "promote")
+                exec_ag = f.get("executor_agent_id")
+                instr = str(f.get("instructions") or "").strip()
+                note = f"{src} -> {tgt} ({ftype}" + (f", by {exec_ag}" if exec_ag else "") + ")"
+                if instr:
+                    note += f": {instr}"
+                flow_notes.append(note)
+            flush_list_str = ", ".join(flush_stores) if flush_stores else "authorized writable memory stores"
+            flow_suffix = f" Active memory flows: {'; '.join(flow_notes)}." if flow_notes else ""
+            compact_msg = (
+                f"[HarnessForge PreCompact] Context reached {compaction_pct}% compaction threshold. "
+                f"Flush unsaved durable decisions and state to: {flush_list_str}.{flow_suffix}"
+            )
+            deferred_events.append(
+                {
+                    "run_id": config.get("run_id", "preview-run"),
+                    "timestamp": utc_now(),
+                    "source": "hook",
+                    "event_type": "PreCompact",
+                    "agent_id": active_agent,
+                    "status": "info",
+                    "duration_ms": elapsed_ms,
+                    "message": compact_msg,
+                    "metadata": {
+                        "context_compaction_threshold_pct": compaction_pct,
+                        "flush_store_ids": flush_store_ids,
+                    },
+                }
+            )
+            if not is_antigravity:
+                raw_stdout.append(
+                    json.dumps({"systemMessage": compact_msg, "additionalContext": compact_msg}) + "\\n"
+                )
+        else:
+            handled = False
+            delegated_subagent = detect_target_subagent(tool_name, tool_input, subagents)
+            if hook_event == "PreToolUse" and SUBAGENT_TOOL_PATTERNS.match(tool_name or "") and not delegated_subagent:
+                if is_antigravity and conv_id:
+                    raw_name = detect_raw_subagent_name(tool_name, tool_input) or "auxiliary"
+                    state.setdefault("pending_subagents", []).append(
+                        {
+                            "agent_id": f"{_BUILTIN_PREFIX}{raw_name}",
+                            "is_auxiliary": True,
+                            "prompt": str(tool_input.get("Prompt") or tool_input.get("prompt") or ""),
+                            "model": str(tool_input.get("Model") or tool_input.get("model") or ""),
+                            "dispatched_at": now_epoch,
+                        }
+                    )
                     save_json(STATE_PATH, state)
+                    deferred_stdout.append((True, "PreToolUse", "allow", ""))
+                    handled = True
 
-        ev_payload = {
-            "run_id": config.get("run_id", "preview-run"),
-            "timestamp": utc_now(),
-            "source": "hook",
-            "event_type": hook_event,
-            "agent_id": active_agent,
-            "tool_name": tool_name or "tool",
-            "tool_input": tool_input,
-            "status": "ok",
-            "duration_ms": elapsed_ms if hook_event == "PreToolUse" else 45.0,
-            "input_tokens": in_tok,
-            "output_tokens": out_tok,
-            "cost_usd": cost_usd,
-        }
-        if mem_meta:
-            ev_payload["metadata"] = mem_meta
-        emit_telemetry(config, ev_payload)
-        print_hook_stdout(is_antigravity, hook_event, decision="allow")
+            if not handled and hook_event == "PreToolUse" and delegated_subagent:
+                edges = config.get("edges", [])
+                visited = set(state.get("visited_nodes", [orch_id]))
+                target_edge = _select_target_edge(edges, active_agent, delegated_subagent, visited) if edges else None
+                blocked = False
 
-    return 0
+                if enforce and edges and SUBAGENT_TOOL_PATTERNS.match(tool_name or ""):
+                    if pattern == "swarm-p2p":
+                        next_handoffs = int(state.get("peer_handoffs", 0)) + 1
+                        state["peer_handoffs"] = next_handoffs
+                        max_handoffs = int(pattern_config.get("max_peer_handoffs", 8))
+                        if bool(pattern_config.get("deadlock_guard", True)) and next_handoffs > max_handoffs:
+                            msg = (
+                                f"[HarnessForge Swarm Deadlock Guard] Max peer handoffs ({max_handoffs}) exceeded "
+                                f"on transition -> `{delegated_subagent}`."
+                            )
+                            exit_code = _block_violation(
+                                config, state, is_antigravity, "PreToolUse", active_agent, tool_name, tool_input, elapsed_ms, msg,
+                                deferred_events=deferred_events, deferred_stdout=deferred_stdout, deferred_stderr=deferred_stderr,
+                            )
+                            blocked = True
+                    elif target_edge is not None:
+                        target_order = target_edge.get("order", 1)
+                        edge_id = target_edge.get("id", f"e_{delegated_subagent}")
+                        max_loops = target_edge.get("max_loops", 3)
+                        current_loops = state.get("edge_counts", {}).get(edge_id, 0)
+
+                        if pattern == "gated-verification":
+                            gate_visited = any("gate" in v.lower() for v in visited)
+                            is_remediation = (
+                                target_edge.get("edge_type") == "loopback"
+                                or (delegated_subagent in visited and gate_visited and "gate" not in delegated_subagent.lower())
+                            )
+                            if is_remediation:
+                                max_iter = int(pattern_config.get("max_iterations", 5))
+                                curr_iter = int(state.get("iterations", 0))
+                                if curr_iter >= max_iter:
+                                    state["escalated"] = True
+                                    esc_target = str(pattern_config.get("escalation_target") or "human_review")
+                                    msg = (
+                                        f"[HarnessForge Gated Verification] Max iterations ({max_iter}) reached; "
+                                        f"escalate `{delegated_subagent}` to Human Review (`{esc_target}`)."
+                                    )
+                                    exit_code = _block_violation(
+                                        config, state, is_antigravity, "PreToolUse", active_agent, tool_name, tool_input, elapsed_ms, msg,
+                                        deferred_events=deferred_events, deferred_stdout=deferred_stdout, deferred_stderr=deferred_stderr,
+                                    )
+                                    blocked = True
+                                else:
+                                    state["iterations"] = curr_iter + 1
+                                    max_loops = max(max_loops, max_iter)
+
+                        elif pattern == "debate-consensus":
+                            is_debate_repeat = (
+                                target_edge.get("edge_type") == "loopback"
+                                or (delegated_subagent in visited and target_edge.get("edge_type") in ("peer", "loopback"))
+                            )
+                            if is_debate_repeat:
+                                max_rounds = int(pattern_config.get("max_debate_rounds", 3))
+                                curr_rounds = int(state.get("debate_rounds", 0))
+                                if curr_rounds >= max_rounds:
+                                    msg = (
+                                        f"[HarnessForge Debate Guard] Max debate rounds ({max_rounds}) exceeded "
+                                        f"for transition -> `{delegated_subagent}`."
+                                    )
+                                    exit_code = _block_violation(
+                                        config, state, is_antigravity, "PreToolUse", active_agent, tool_name, tool_input, elapsed_ms, msg,
+                                        deferred_events=deferred_events, deferred_stdout=deferred_stdout, deferred_stderr=deferred_stderr,
+                                    )
+                                    blocked = True
+                                else:
+                                    state["debate_rounds"] = curr_rounds + 1
+                                    max_loops = max(max_loops, max_rounds)
+
+                        elif pattern == "neuro-symbolic":
+                            harness_visited = any("harness" in v.lower() for v in visited)
+                            is_repair = (
+                                target_edge.get("edge_type") == "tool_signal"
+                                or (delegated_subagent in visited and harness_visited and "harness" not in delegated_subagent.lower())
+                            )
+                            if is_repair:
+                                max_cycles = int(pattern_config.get("max_repair_cycles", 5))
+                                curr_cycles = int(state.get("repair_cycles", 0))
+                                if curr_cycles >= max_cycles:
+                                    msg = (
+                                        f"[HarnessForge Neuro-Symbolic Guard] Max repair cycles ({max_cycles}) exceeded "
+                                        f"for transition -> `{delegated_subagent}`."
+                                    )
+                                    exit_code = _block_violation(
+                                        config, state, is_antigravity, "PreToolUse", active_agent, tool_name, tool_input, elapsed_ms, msg,
+                                        deferred_events=deferred_events, deferred_stdout=deferred_stdout, deferred_stderr=deferred_stderr,
+                                    )
+                                    blocked = True
+                                else:
+                                    state["repair_cycles"] = curr_cycles + 1
+                                    max_loops = max(max_loops, max_cycles)
+
+                        if not blocked and current_loops >= max_loops:
+                            msg = (
+                                f"[HarnessForge Topology Guard] Max loop count ({max_loops}) exceeded "
+                                f"for transition -> `{delegated_subagent}`."
+                            )
+                            exit_code = _block_violation(
+                                config, state, is_antigravity, "PreToolUse", active_agent, tool_name, tool_input, elapsed_ms, msg,
+                                deferred_events=deferred_events, deferred_stdout=deferred_stdout, deferred_stderr=deferred_stderr,
+                            )
+                            blocked = True
+
+                        if not blocked:
+                            is_cyclic_remediation = (
+                                target_edge.get("edge_type") in ("loopback", "tool_signal", "gate_escalate")
+                                or (not target_edge.get("required", True) and delegated_subagent in visited)
+                            )
+                            is_parallel_pattern = pattern in ("orchestrator-workers", "planner-worker", "parallel-swarm")
+                            upstream_feeders = {
+                                e.get("source")
+                                for e in edges
+                                if e.get("target") == delegated_subagent and e.get("required", True)
+                            }
+
+                            if not is_cyclic_remediation:
+                                for prior in edges:
+                                    if prior.get("order", 1) < target_order and prior.get("required", True):
+                                        req_target = prior.get("target")
+                                        if req_target and req_target in subagents and req_target not in visited:
+                                            if is_parallel_pattern:
+                                                is_dependency = (
+                                                    req_target == target_edge.get("source")
+                                                    or req_target in upstream_feeders
+                                                    or prior.get("target") == delegated_subagent
+                                                )
+                                                if not is_dependency:
+                                                    continue
+                                            msg = (
+                                                f"[HarnessForge Topology Guard] Out-of-order subagent call blocked: "
+                                                f"Cannot invoke `{delegated_subagent}` (Step {target_order}) before required "
+                                                f"subagent `{req_target}` (Step {prior.get('order')}) has run."
+                                            )
+                                            exit_code = _block_violation(
+                                                config, state, is_antigravity, "PreToolUse", active_agent, tool_name, tool_input, elapsed_ms, msg,
+                                                deferred_events=deferred_events, deferred_stdout=deferred_stdout, deferred_stderr=deferred_stderr,
+                                            )
+                                            blocked = True
+                                            break
+
+                        if not blocked:
+                            state.setdefault("edge_counts", {})[edge_id] = current_loops + 1
+
+                if not blocked:
+                    if is_antigravity and conv_id:
+                        state.setdefault("pending_subagents", []).append(
+                            {
+                                "agent_id": delegated_subagent,
+                                "is_auxiliary": False,
+                                "prompt": str(tool_input.get("Prompt") or tool_input.get("prompt") or ""),
+                                "model": str(tool_input.get("Model") or tool_input.get("model") or ""),
+                                "dispatched_at": now_epoch,
+                            }
+                        )
+                    else:
+                        state["active_agent"] = delegated_subagent
+                    if delegated_subagent not in state.get("visited_nodes", []):
+                        state.setdefault("visited_nodes", []).append(delegated_subagent)
+                    save_json(STATE_PATH, state)
+                    in_tok, out_tok, cost_usd = estimate_tool_tokens(tool_name, tool_input)
+                    artifact_schema = None
+                    if target_edge is not None:
+                        artifact_schema = target_edge.get("artifact_schema")
+                    if not artifact_schema and pattern == "artifact-only-pipeline":
+                        schemas_map = pattern_config.get("artifact_schemas") or {}
+                        if isinstance(schemas_map, dict):
+                            artifact_schema = schemas_map.get(delegated_subagent)
+                    start_msg = f"Handoff to subagent `{delegated_subagent}`"
+                    if artifact_schema:
+                        start_msg += f" [Artifact Schema: `{artifact_schema}`]"
+                    deferred_events.append(
+                        {
+                            "run_id": config.get("run_id", "preview-run"),
+                            "timestamp": utc_now(),
+                            "source": "hook",
+                            "event_type": "SubagentStart",
+                            "agent_id": delegated_subagent,
+                            "tool_name": tool_name,
+                            "tool_input": tool_input,
+                            "status": "ok",
+                            "duration_ms": elapsed_ms,
+                            "input_tokens": in_tok,
+                            "output_tokens": out_tok,
+                            "cost_usd": cost_usd,
+                            "message": start_msg,
+                        }
+                    )
+                    deferred_stdout.append((is_antigravity, "PreToolUse", "allow", ""))
+                handled = True
+
+            if not handled and hook_event == "PreToolUse" and enforce:
+                agent_cfg = (
+                    config.get("orchestrator", {})
+                    if active_agent == orch_id
+                    else subagents.get(active_agent, {})
+                )
+                workspace_roots = _build_workspace_roots(stdin_data)
+                target_rel_path = _extract_target_path(tool_input, workspace_roots)
+                agent_mem = config.get("agent_memories", {}).get(active_agent, {})
+                readonly_paths = agent_mem.get("readonly_paths", []) or []
+                writable_paths = agent_mem.get("writable_paths", []) or []
+                matched_ro = _path_matches_memory(target_rel_path, readonly_paths)
+                matched_rw = _path_matches_memory(target_rel_path, writable_paths)
+                is_write_tool = bool(WRITE_TOOL_PATTERNS.match(tool_name))
+                is_authorized_memory_write = False
+
+                # 1. Check read-only memory bindings first (blocks writes even if agent has allow_write=True)
+                if is_write_tool and matched_ro:
+                    msg = (
+                        f"[HarnessForge Memory Guard] Agent `{active_agent}` has read-only access to "
+                        f"`{matched_ro}` and cannot modify it via `{tool_name}`."
+                    )
+                    exit_code = _block_violation(
+                        config,
+                        state,
+                        is_antigravity,
+                        "PreToolUse",
+                        active_agent,
+                        tool_name,
+                        tool_input,
+                        elapsed_ms,
+                        msg,
+                        extra_fields={"metadata": {"memory_write_blocked": True, "memory_path": matched_ro}},
+                        deferred_events=deferred_events,
+                        deferred_stdout=deferred_stdout,
+                        deferred_stderr=deferred_stderr,
+                    )
+                    handled = True
+
+                if not handled:
+                    mcp_mem = _detect_memory_mcp(
+                        tool_name,
+                        agent_mem,
+                        config.get("memory_stores", []),
+                        tool_input=tool_input,
+                        arch_id=config.get("architecture_id"),
+                    )
+                    if mcp_mem and mcp_mem.get("is_write"):
+                        if mcp_mem.get("access") == "read":
+                            msg = (
+                                f"[HarnessForge Memory Guard] Agent `{active_agent}` has read-only access to "
+                                f"MCP memory store `{mcp_mem.get('store_id')}` and cannot invoke `{tool_name}`."
+                            )
+                            exit_code = _block_violation(
+                                config,
+                                state,
+                                is_antigravity,
+                                "PreToolUse",
+                                active_agent,
+                                tool_name,
+                                tool_input,
+                                elapsed_ms,
+                                msg,
+                                extra_fields={
+                                    "metadata": {
+                                        "memory_write_blocked": True,
+                                        "memory_store_id": mcp_mem.get("store_id"),
+                                    }
+                                },
+                                deferred_events=deferred_events,
+                                deferred_stdout=deferred_stdout,
+                                deferred_stderr=deferred_stderr,
+                            )
+                            handled = True
+                        else:
+                            write_scope = mcp_mem.get("mcp_write_scope")
+                            if write_scope:
+                                mcp_targets = _extract_mcp_target_paths(mcp_mem.get("mcp_args") or {})
+                                if not mcp_targets or any(not _path_within_scope(tp, write_scope) for tp in mcp_targets):
+                                    msg = (
+                                        f"[HarnessForge Memory Scope Guard] MCP write to store `{mcp_mem.get('store_id')}` "
+                                        f"via `{tool_name}` must target explicit path(s) inside `{write_scope}/` "
+                                        "(pathless active-file writes and out-of-scope paths are blocked)."
+                                    )
+                                    exit_code = _block_violation(
+                                        config,
+                                        state,
+                                        is_antigravity,
+                                        "PreToolUse",
+                                        active_agent,
+                                        tool_name,
+                                        tool_input,
+                                        elapsed_ms,
+                                        msg,
+                                        extra_fields={
+                                            "metadata": {
+                                                "memory_write_blocked": True,
+                                                "memory_store_id": mcp_mem.get("store_id"),
+                                                "mcp_write_scope": write_scope,
+                                            }
+                                        },
+                                        deferred_events=deferred_events,
+                                        deferred_stdout=deferred_stdout,
+                                        deferred_stderr=deferred_stderr,
+                                    )
+                                    handled = True
+                            if not handled:
+                                is_authorized_memory_write = True
+
+                # 2. Allow explicit read_write memory paths even when agent allow_write=False on regular code
+                if not handled and is_write_tool and matched_rw:
+                    is_authorized_memory_write = True
+
+                if not handled and is_write_tool and not is_authorized_memory_write and not agent_cfg.get("allow_write", True):
+                    msg = (
+                        f"[HarnessForge Guardrail] Agent `{active_agent}` has `allow_write: false` "
+                        f"and cannot invoke `{tool_name}`. Delegate file modifications to an authorized coding subagent."
+                    )
+                    exit_code = _block_violation(
+                        config, state, is_antigravity, "PreToolUse", active_agent, tool_name, tool_input, elapsed_ms, msg,
+                        deferred_events=deferred_events, deferred_stdout=deferred_stdout, deferred_stderr=deferred_stderr,
+                    )
+                    handled = True
+
+                if not handled and SHELL_TOOL_PATTERNS.match(tool_name):
+                    if not agent_cfg.get("allow_shell", True):
+                        msg = f"[HarnessForge Guardrail] Agent `{active_agent}` has `allow_shell: false`."
+                        exit_code = _block_violation(
+                            config, state, is_antigravity, "PreToolUse", active_agent, tool_name, tool_input, elapsed_ms, msg,
+                            deferred_events=deferred_events, deferred_stdout=deferred_stdout, deferred_stderr=deferred_stderr,
+                        )
+                        handled = True
+                    else:
+                        cmd_str = str(
+                            tool_input.get("command")
+                            or tool_input.get("CommandLine")
+                            or tool_input.get("cmd")
+                            or tool_input.get("script")
+                            or ""
+                        ).strip()
+                        for blocked_sub in agent_cfg.get("blocked_commands", []):
+                            if blocked_sub and blocked_sub in cmd_str:
+                                msg = f"[HarnessForge Guardrail] Blocked dangerous command substring: `{blocked_sub}`"
+                                exit_code = _block_violation(
+                                    config, state, is_antigravity, "PreToolUse", active_agent, tool_name, tool_input, elapsed_ms, msg,
+                                    deferred_events=deferred_events, deferred_stdout=deferred_stdout, deferred_stderr=deferred_stderr,
+                                )
+                                handled = True
+                                break
+
+                        if not handled:
+                            allowed_cmds = [str(c).strip() for c in (agent_cfg.get("allowed_commands") or []) if str(c).strip()]
+                            if allowed_cmds and cmd_str:
+                                if SHELL_CHAIN_METACHAR_RE.search(cmd_str):
+                                    msg = (
+                                        f"[HarnessForge Guardrail] Agent `{active_agent}` command contains disallowed "
+                                        "shell chaining/subshell metacharacters under allowed_commands allowlist."
+                                    )
+                                    exit_code = _block_violation(
+                                        config, state, is_antigravity, "PreToolUse", active_agent, tool_name, tool_input, elapsed_ms, msg,
+                                        deferred_events=deferred_events, deferred_stdout=deferred_stdout, deferred_stderr=deferred_stderr,
+                                    )
+                                    handled = True
+                                elif not any(
+                                    cmd_str == prefix
+                                    or cmd_str.startswith(prefix + " ")
+                                    or cmd_str.startswith(prefix + "\\t")
+                                    for prefix in allowed_cmds
+                                ):
+                                    msg = (
+                                        f"[HarnessForge Guardrail] Agent `{active_agent}` command `{cmd_str}` "
+                                        f"is not in allowed_commands ({', '.join(allowed_cmds)})."
+                                    )
+                                    exit_code = _block_violation(
+                                        config, state, is_antigravity, "PreToolUse", active_agent, tool_name, tool_input, elapsed_ms, msg,
+                                        deferred_events=deferred_events, deferred_stdout=deferred_stdout, deferred_stderr=deferred_stderr,
+                                    )
+                                    handled = True
+
+                if not handled:
+                    for hook in config.get("hooks", []):
+                        if hook.get("event") == "PreToolUse" and hook.get("action") == "block":
+                            target_ag = hook.get("target_agent", "*")
+                            if target_ag in ("*", active_agent):
+                                matcher = hook.get("matcher", ".*")
+                                if re.search(matcher, tool_name, re.IGNORECASE):
+                                    if target_ag == active_agent and not agent_cfg.get("allow_write", True) and not is_authorized_memory_write:
+                                        msg = f"[HarnessForge Hook `{hook.get('id')}`] {hook.get('message')}"
+                                        if is_antigravity:
+                                            deferred_stdout.append((True, "PreToolUse", "deny", msg))
+                                            exit_code = 0
+                                        else:
+                                            deferred_stderr.append(msg + "\\n")
+                                            exit_code = 2
+                                        handled = True
+                                        break
+
+            if not handled and hook_event == "SubagentStop":
+                finished_agent = active_agent
+                state["active_agent"] = orch_id
+                save_json(STATE_PATH, state)
+                deferred_events.append(
+                    {
+                        "run_id": config.get("run_id", "preview-run"),
+                        "timestamp": utc_now(),
+                        "source": "hook",
+                        "event_type": "SubagentStop",
+                        "agent_id": finished_agent,
+                        "status": "ok",
+                        "duration_ms": elapsed_ms,
+                        "message": f"Subagent `{finished_agent}` returned control to `{orch_id}`",
+                    }
+                )
+                handled = True
+
+            if not handled and hook_event == "Stop":
+                if is_antigravity and conv_id and active_agent != orch_id:
+                    deferred_events.append(
+                        {
+                            "run_id": config.get("run_id", "preview-run"),
+                            "timestamp": utc_now(),
+                            "source": "hook",
+                            "event_type": "SubagentStop",
+                            "agent_id": active_agent,
+                            "status": "ok",
+                            "duration_ms": elapsed_ms,
+                            "message": f"Subagent `{active_agent}` returned control to `{orch_id}`",
+                        }
+                    )
+                    deferred_stdout.append((True, "Stop", "allow", ""))
+                    handled = True
+                elif is_antigravity and active_agent == orch_id and stdin_data.get("fullyIdle") is False:
+                    deferred_stdout.append((True, "Stop", "allow", ""))
+                    handled = True
+                else:
+                    visited = set(state.get("visited_nodes", []))
+                    last_input = str(stdin_data.get("lastUserInput") or stdin_data.get("prompt") or "")
+                    is_health_check_turn = _is_bypass_command_turn(last_input, config)
+                    stop_blocked = False
+
+                    if enforce and not is_health_check_turn:
+                        # 1. Debate-consensus requires a Consensus Judge node visitation
+                        if pattern == "debate-consensus":
+                            judge_ids = [sid for sid in subagents if "judge" in sid.lower()]
+                            if not judge_ids:
+                                req_targets = [
+                                    e.get("target")
+                                    for e in config.get("edges", [])
+                                    if e.get("required", True) and e.get("target") in subagents
+                                ]
+                                if req_targets:
+                                    judge_ids = [req_targets[-1]]
+                            if judge_ids and not any(jid in visited for jid in judge_ids):
+                                msg = (
+                                    f"[HarnessForge Debate Consensus Guard] Cannot complete session before "
+                                    f"Consensus Judge (`{', '.join(judge_ids)}`) has adjudicated."
+                                )
+                                exit_code = _block_violation(
+                                    config, state, is_antigravity, "Stop", orch_id, "Stop", {}, elapsed_ms, msg,
+                                    deferred_events=deferred_events, deferred_stdout=deferred_stdout, deferred_stderr=deferred_stderr,
+                                )
+                                stop_blocked = True
+
+                        # 2. Schedule deterministic gate subprocess execution OUTSIDE state lock
+                        if not stop_blocked:
+                            verif_cmds = [
+                                str(c).strip()
+                                for c in (pattern_config.get("verification_commands") or [])
+                                if str(c).strip()
+                            ]
+                            if (
+                                pattern in ("gated-verification", "neuro-symbolic")
+                                and not state.get("escalated")
+                                and bool(pattern_config.get("run_deterministic_gate"))
+                                and verif_cmds
+                            ):
+                                pending_gate = {"commands": verif_cmds, "elapsed_ms": elapsed_ms}
+                                stop_blocked = True
+
+                    if not stop_blocked:
+                        exit_code = _finish_stop_checks(state, elapsed_ms)
+                handled = True
+
+            if not handled and hook_event in ("PreToolUse", "PostToolUse"):
+                # When an invoke_subagent / Task / Agent call completes in PostToolUse, return active_agent to orchestrator
+                if hook_event == "PostToolUse" and SUBAGENT_TOOL_PATTERNS.match(tool_name or ""):
+                    if is_antigravity and (tool_name or "").lower() == "invoke_subagent":
+                        deferred_stdout.append((True, "PostToolUse", "allow", ""))
+                    else:
+                        finished_agent = detect_target_subagent(tool_name, tool_input, subagents) or state.get("active_agent", orch_id)
+                        state["active_agent"] = orch_id
+                        save_json(STATE_PATH, state)
+                        deferred_events.append(
+                            {
+                                "run_id": config.get("run_id", "preview-run"),
+                                "timestamp": utc_now(),
+                                "source": "hook",
+                                "event_type": "SubagentStop",
+                                "agent_id": finished_agent,
+                                "tool_name": tool_name,
+                                "status": "ok",
+                                "duration_ms": elapsed_ms,
+                                "message": f"Subagent `{finished_agent}` completed delegation",
+                            }
+                        )
+                        deferred_stdout.append((is_antigravity, "PostToolUse", "allow", ""))
+                else:
+                    in_tok, out_tok, cost_usd = (0, 0, 0.0)
+                    mem_meta = {}
+                    if hook_event == "PreToolUse":
+                        state["tool_calls_count"] = state.get("tool_calls_count", 0) + 1
+                        save_json(STATE_PATH, state)
+                        in_tok, out_tok, cost_usd = estimate_tool_tokens(tool_name, tool_input)
+                    elif hook_event == "PostToolUse":
+                        target_rel_path = _extract_target_path(tool_input, _build_workspace_roots(stdin_data))
+                        all_mem_paths = config.get("all_memory_paths", []) or []
+                        path_to_id = config.get("memory_path_to_id", {}) or {}
+                        agent_mem = config.get("agent_memories", {}).get(active_agent, {})
+                        if WRITE_TOOL_PATTERNS.match(tool_name):
+                            matched_path = _path_matches_memory(target_rel_path, agent_mem.get("writable_paths", []) or all_mem_paths) or _path_matches_memory(target_rel_path, all_mem_paths)
+                            if matched_path:
+                                mem_meta = {"memory_write": True, "memory_path": matched_path}
+                                if path_to_id.get(matched_path):
+                                    mem_meta["memory_store_id"] = path_to_id[matched_path]
+                        elif READ_TOOL_PATTERNS.match(tool_name):
+                            matched_path = _path_matches_memory(target_rel_path, all_mem_paths)
+                            if matched_path:
+                                mem_meta = {"memory_read": True, "memory_path": matched_path}
+                                if path_to_id.get(matched_path):
+                                    mem_meta["memory_store_id"] = path_to_id[matched_path]
+                        else:
+                            mcp_mem = _detect_memory_mcp(
+                                tool_name,
+                                agent_mem,
+                                config.get("memory_stores", []),
+                                tool_input=tool_input,
+                                arch_id=config.get("architecture_id"),
+                            )
+                            if mcp_mem:
+                                mem_key = "memory_write" if mcp_mem.get("is_write") else "memory_read"
+                                mem_meta = {mem_key: True, "memory_store_id": mcp_mem.get("store_id")}
+                                mcp_targets = _extract_mcp_target_paths(mcp_mem.get("mcp_args") or {})
+                                if mcp_targets:
+                                    mem_meta["memory_path"] = mcp_targets[0]
+                        if mem_meta.get("memory_write") and mem_meta.get("memory_store_id"):
+                            written_sid = str(mem_meta.get("memory_store_id") or "").strip()
+                            written_list = state.setdefault("written_memory_store_ids", [])
+                            if written_sid and written_sid not in written_list:
+                                written_list.append(written_sid)
+                                save_json(STATE_PATH, state)
+
+                    ev_payload = {
+                        "run_id": config.get("run_id", "preview-run"),
+                        "timestamp": utc_now(),
+                        "source": "hook",
+                        "event_type": hook_event,
+                        "agent_id": active_agent,
+                        "tool_name": tool_name or "tool",
+                        "tool_input": tool_input,
+                        "status": "ok",
+                        "duration_ms": elapsed_ms if hook_event == "PreToolUse" else 45.0,
+                        "input_tokens": in_tok,
+                        "output_tokens": out_tok,
+                        "cost_usd": cost_usd,
+                    }
+                    if mem_meta:
+                        ev_payload["metadata"] = mem_meta
+                    deferred_events.append(ev_payload)
+                    deferred_stdout.append((is_antigravity, hook_event, "allow", ""))
+
+    # Execute deterministic gate subprocess commands OUTSIDE _state_lock
+    if pending_gate is not None:
+        workspace_root = WORKSPACE_ROOT_DEFAULT
+        failed_gate: dict | None = None
+        for cmd in pending_gate["commands"]:
+            try:
+                proc = subprocess.run(
+                    cmd,
+                    shell=True,
+                    cwd=str(workspace_root),
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=120,
+                    creationflags=(getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0),
+                )
+                rc = proc.returncode
+                out_txt = _sanitize_surrogates((proc.stdout or "")[-500:])
+                err_txt = _sanitize_surrogates((proc.stderr or "")[-500:])
+            except Exception as exc:
+                rc = 1
+                out_txt = ""
+                err_txt = _sanitize_surrogates(str(exc))
+
+            if rc != 0:
+                failed_gate = {"cmd": cmd, "rc": rc, "out_txt": out_txt, "err_txt": err_txt}
+                break
+
+        with _state_lock(STATE_PATH):
+            state, _state_ok = load_state_json(STATE_PATH, _default_state(config, orch_id, time.time()))
+            _normalize_state(state)
+            if failed_gate is not None:
+                cmd = failed_gate["cmd"]
+                rc = failed_gate["rc"]
+                out_txt = failed_gate["out_txt"]
+                err_txt = failed_gate["err_txt"]
+                state["last_gate_passed"] = False
+                if pattern == "gated-verification":
+                    next_iter = int(state.get("iterations", 0)) + 1
+                    state["iterations"] = next_iter
+                    max_iter = int(pattern_config.get("max_iterations", 5))
+                    esc_note = ""
+                    if next_iter >= max_iter:
+                        state["escalated"] = True
+                        esc_target = str(pattern_config.get("escalation_target") or "human_review")
+                        esc_note = f" Iteration cap ({max_iter}) reached — escalate to `{esc_target}`."
+                    msg = (
+                        f"[HarnessForge Deterministic Gate] Command `{cmd}` failed (exit_code={rc})."
+                        f"{esc_note} stdout: {out_txt.strip()} | stderr: {err_txt.strip()}"
+                    )
+                else:
+                    next_cyc = int(state.get("repair_cycles", 0)) + 1
+                    state["repair_cycles"] = next_cyc
+                    max_cyc = int(pattern_config.get("max_repair_cycles", 5))
+                    msg = (
+                        f"[HarnessForge Neuro-Symbolic Signal] Command `{cmd}` failed (exit_code={rc}, "
+                        f"repair_cycle={next_cyc}/{max_cyc}). stdout: {out_txt.strip()} | stderr: {err_txt.strip()}"
+                    )
+                exit_code = _block_violation(
+                    config,
+                    state,
+                    is_antigravity,
+                    "Stop",
+                    orch_id,
+                    "Bash",
+                    {"command": cmd, "exit_code": rc},
+                    pending_gate["elapsed_ms"],
+                    msg,
+                    tool_output=f"exit_code={rc}\\n{out_txt}\\n{err_txt}".strip()[:800],
+                    deferred_events=deferred_events,
+                    deferred_stdout=deferred_stdout,
+                    deferred_stderr=deferred_stderr,
+                )
+            else:
+                state["last_gate_passed"] = True
+                save_json(STATE_PATH, state)
+                exit_code = _finish_stop_checks(state, pending_gate["elapsed_ms"])
+
+    _flush_outputs(config, deferred_events, deferred_stdout, deferred_stderr, raw_stdout)
+    return exit_code
 
 
 if __name__ == "__main__":

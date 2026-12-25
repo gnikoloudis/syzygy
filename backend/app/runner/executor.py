@@ -910,6 +910,493 @@ stateDiagram-v2
             encoding="utf-8",
         )
 
+    elif task_id == "fullstack-incident-tracker":
+        backend_app = sandbox_dir / "backend" / "app"
+        backend_app.mkdir(parents=True, exist_ok=True)
+        (backend_app / "schemas.py").write_text(
+            '''"""Pydantic V2 schemas for the Incident Tracker API."""
+
+from __future__ import annotations
+
+from typing import List, Literal, Optional
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+IncidentStatus = Literal["open", "investigating", "resolved"]
+IncidentSeverity = Literal["low", "medium", "high", "critical"]
+
+
+class IncidentCreate(BaseModel):
+    """Payload to create a new incident with stripped, validated title."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    title: str = Field(..., min_length=3, max_length=200)
+    description: Optional[str] = Field(default=None, max_length=2000)
+    severity: IncidentSeverity = "medium"
+
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, value: str) -> str:
+        stripped = value.strip()
+        if len(stripped) < 3:
+            raise ValueError("title must be at least 3 non-whitespace characters")
+        return stripped
+
+
+class IncidentStatusUpdate(BaseModel):
+    """Payload to transition an incident to a new lifecycle status."""
+
+    status: IncidentStatus
+
+
+class Incident(BaseModel):
+    """Incident representation returned by the API."""
+
+    id: int
+    title: str
+    description: Optional[str] = None
+    severity: IncidentSeverity
+    status: IncidentStatus
+
+
+class IncidentListResponse(BaseModel):
+    """Paginated incident listing envelope."""
+
+    items: List[Incident]
+    total: int
+    limit: int
+    offset: int
+''',
+            encoding="utf-8",
+        )
+        (backend_app / "store.py").write_text(
+            '''"""In-memory incident store with transition enforcement and pagination."""
+
+from __future__ import annotations
+
+from typing import Dict, List, Optional, Set, Tuple
+
+from app.schemas import Incident, IncidentCreate, IncidentSeverity, IncidentStatus
+
+ALLOWED_TRANSITIONS: Dict[IncidentStatus, Set[IncidentStatus]] = {
+    "open": {"investigating", "resolved"},
+    "investigating": {"resolved"},
+    "resolved": set(),
+}
+
+
+class InvalidTransitionError(ValueError):
+    """Raised when an incident status transition violates lifecycle rules."""
+
+    def __init__(self, current: IncidentStatus, target: IncidentStatus) -> None:
+        super().__init__(f"Invalid status transition: {current} -> {target}")
+        self.current = current
+        self.target = target
+
+
+def _seed_incidents() -> List[Incident]:
+    return [
+        Incident(
+            id=1,
+            title="Database connection pool exhausted",
+            description="Primary API pods are timing out waiting for connections.",
+            severity="critical",
+            status="open",
+        ),
+        Incident(
+            id=2,
+            title="Elevated latency on search endpoint",
+            description="P95 search latency crossed 900ms after deploy.",
+            severity="high",
+            status="investigating",
+        ),
+        Incident(
+            id=3,
+            title="Webhook retry backlog cleared",
+            description="Worker queue drained after rate-limit bump.",
+            severity="low",
+            status="resolved",
+        ),
+    ]
+
+
+class IncidentStore:
+    """Thread-safe-enough in-memory store for benchmark evaluation."""
+
+    def __init__(self) -> None:
+        self._items: List[Incident] = _seed_incidents()
+        self._next_id = 4
+
+    def reset(self) -> None:
+        self._items = _seed_incidents()
+        self._next_id = 4
+
+    def list_incidents(
+        self,
+        status: Optional[IncidentStatus] = None,
+        severity: Optional[IncidentSeverity] = None,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> Tuple[List[Incident], int]:
+        filtered = [
+            inc
+            for inc in self._items
+            if (status is None or inc.status == status)
+            and (severity is None or inc.severity == severity)
+        ]
+        total = len(filtered)
+        return filtered[offset : offset + limit], total
+
+    def get_incident(self, incident_id: int) -> Optional[Incident]:
+        for inc in self._items:
+            if inc.id == incident_id:
+                return inc
+        return None
+
+    def create_incident(self, payload: IncidentCreate) -> Incident:
+        incident = Incident(
+            id=self._next_id,
+            title=payload.title,
+            description=payload.description,
+            severity=payload.severity,
+            status="open",
+        )
+        self._next_id += 1
+        self._items.append(incident)
+        return incident
+
+    def update_status(self, incident_id: int, target_status: IncidentStatus) -> Optional[Incident]:
+        for idx, inc in enumerate(self._items):
+            if inc.id == incident_id:
+                allowed = ALLOWED_TRANSITIONS.get(inc.status, set())
+                if target_status not in allowed:
+                    raise InvalidTransitionError(inc.status, target_status)
+                updated = inc.model_copy(update={"status": target_status})
+                self._items[idx] = updated
+                return updated
+        return None
+
+
+_store = IncidentStore()
+
+
+def get_store() -> IncidentStore:
+    """FastAPI dependency returning the active IncidentStore instance."""
+    return _store
+
+
+def reset_store() -> None:
+    """Reset the shared IncidentStore to its initial seed state."""
+    _store.reset()
+''',
+            encoding="utf-8",
+        )
+        (backend_app / "main.py").write_text(
+            '''"""FastAPI entrypoint for the Incident Tracker API."""
+
+from __future__ import annotations
+
+from typing import Annotated, Optional
+
+from fastapi import Depends, FastAPI, HTTPException, Query, status
+
+from app.schemas import (
+    Incident,
+    IncidentCreate,
+    IncidentListResponse,
+    IncidentSeverity,
+    IncidentStatus,
+    IncidentStatusUpdate,
+)
+from app.store import IncidentStore, InvalidTransitionError, get_store
+
+app = FastAPI(title="Incident Tracker API", version="1.0.0")
+
+StoreDep = Annotated[IncidentStore, Depends(get_store)]
+
+
+@app.get("/api/v1/incidents", response_model=IncidentListResponse)
+def list_incidents(
+    store: StoreDep,
+    status_filter: Optional[IncidentStatus] = Query(default=None, alias="status"),
+    severity: Optional[IncidentSeverity] = Query(default=None),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+) -> IncidentListResponse:
+    items, total = store.list_incidents(
+        status=status_filter,
+        severity=severity,
+        limit=limit,
+        offset=offset,
+    )
+    return IncidentListResponse(items=items, total=total, limit=limit, offset=offset)
+
+
+@app.post("/api/v1/incidents", response_model=Incident, status_code=status.HTTP_201_CREATED)
+def create_incident(payload: IncidentCreate, store: StoreDep) -> Incident:
+    return store.create_incident(payload)
+
+
+@app.get("/api/v1/incidents/{incident_id}", response_model=Incident)
+def get_incident(incident_id: int, store: StoreDep) -> Incident:
+    incident = store.get_incident(incident_id)
+    if incident is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Incident not found")
+    return incident
+
+
+@app.patch("/api/v1/incidents/{incident_id}/status", response_model=Incident)
+def update_incident_status(
+    incident_id: int,
+    payload: IncidentStatusUpdate,
+    store: StoreDep,
+) -> Incident:
+    try:
+        updated = store.update_status(incident_id, payload.status)
+    except InvalidTransitionError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    if updated is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Incident not found")
+    return updated
+''',
+            encoding="utf-8",
+        )
+
+        fe_src = sandbox_dir / "frontend" / "src"
+        (fe_src / "hooks").mkdir(parents=True, exist_ok=True)
+        (fe_src / "components").mkdir(parents=True, exist_ok=True)
+        (fe_src / "types.ts").write_text(
+            '''export type IncidentStatus = "open" | "investigating" | "resolved";
+export type IncidentSeverity = "low" | "medium" | "high" | "critical";
+
+export interface Incident {
+  id: number;
+  title: string;
+  description?: string | null;
+  severity: IncidentSeverity;
+  status: IncidentStatus;
+}
+
+export interface IncidentCreatePayload {
+  title: string;
+  description?: string | null;
+  severity: IncidentSeverity;
+}
+
+export interface IncidentStatusUpdatePayload {
+  status: IncidentStatus;
+}
+
+export interface IncidentListResponse {
+  items: Incident[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+''',
+            encoding="utf-8",
+        )
+        (fe_src / "hooks" / "useIncidents.ts").write_text(
+            '''import { useCallback, useEffect, useState } from "react";
+import type {
+  Incident,
+  IncidentListResponse,
+  IncidentSeverity,
+  IncidentStatus,
+} from "../types";
+
+export interface UseIncidentsFilters {
+  status?: IncidentStatus | "";
+  severity?: IncidentSeverity | "";
+  limit?: number;
+  offset?: number;
+}
+
+export interface UseIncidentsResult {
+  incidents: Incident[];
+  total: number;
+  loading: boolean;
+  error: string | null;
+  refetch: () => void;
+}
+
+export function useIncidents(filters: UseIncidentsFilters = {}): UseIncidentsResult {
+  const { status = "", severity = "", limit = 20, offset = 0 } = filters;
+  const [incidents, setIncidents] = useState<Incident[]>([]);
+  const [total, setTotal] = useState<number>(0);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState<number>(0);
+
+  const refetch = useCallback(() => {
+    setReloadTick((prev) => prev + 1);
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const params = new URLSearchParams();
+    if (status) {
+      params.set("status", status);
+    }
+    if (severity) {
+      params.set("severity", severity);
+    }
+    params.set("limit", String(limit));
+    params.set("offset", String(offset));
+
+    const load = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await fetch(`/api/v1/incidents?${params.toString()}`, {
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          throw new Error(`Failed to fetch incidents (${res.status})`);
+        }
+        const data = (await res.json()) as IncidentListResponse;
+        setIncidents(data.items);
+        setTotal(data.total);
+      } catch (err: unknown) {
+        if (err instanceof Error && err.name === "AbortError") {
+          return;
+        }
+        setError(err instanceof Error ? err.message : "Failed to load incidents");
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void load();
+    return () => {
+      controller.abort();
+    };
+  }, [status, severity, limit, offset, reloadTick]);
+
+  return { incidents, total, loading, error, refetch };
+}
+''',
+            encoding="utf-8",
+        )
+        (fe_src / "components" / "IncidentBoard.tsx").write_text(
+            '''import { useCallback, useState, type ChangeEvent } from "react";
+import { useIncidents } from "../hooks/useIncidents";
+import type { IncidentSeverity, IncidentStatus } from "../types";
+
+const NEXT_STATUSES: Record<IncidentStatus, IncidentStatus[]> = {
+  open: ["investigating", "resolved"],
+  investigating: ["resolved"],
+  resolved: [],
+};
+
+export function IncidentBoard() {
+  const [statusFilter, setStatusFilter] = useState<IncidentStatus | "">("");
+  const [severityFilter, setSeverityFilter] = useState<IncidentSeverity | "">("");
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [updatingId, setUpdatingId] = useState<number | null>(null);
+
+  const { incidents, total, loading, error, refetch } = useIncidents({
+    status: statusFilter,
+    severity: severityFilter,
+  });
+
+  const handleStatusFilterChange = useCallback((event: ChangeEvent<HTMLSelectElement>) => {
+    setStatusFilter(event.target.value as IncidentStatus | "");
+  }, []);
+
+  const handleSeverityFilterChange = useCallback((event: ChangeEvent<HTMLSelectElement>) => {
+    setSeverityFilter(event.target.value as IncidentSeverity | "");
+  }, []);
+
+  const handleTransition = useCallback(
+    async (incidentId: number, nextStatus: IncidentStatus) => {
+      setUpdatingId(incidentId);
+      setActionError(null);
+      try {
+        const res = await fetch(`/api/v1/incidents/${incidentId}/status`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: nextStatus }),
+        });
+        if (!res.ok) {
+          throw new Error(`Failed to update status (${res.status})`);
+        }
+        refetch();
+      } catch (err: unknown) {
+        setActionError(err instanceof Error ? err.message : "Failed to update incident status");
+      } finally {
+        setUpdatingId(null);
+      }
+    },
+    [refetch],
+  );
+
+  return (
+    <section aria-label="Incident tracker board">
+      <h2>Incidents ({total})</h2>
+      <div>
+        <label htmlFor="incident-status-filter">Status</label>
+        <select
+          id="incident-status-filter"
+          aria-label="Filter incidents by status"
+          value={statusFilter}
+          onChange={handleStatusFilterChange}
+        >
+          <option value="">All</option>
+          <option value="open">Open</option>
+          <option value="investigating">Investigating</option>
+          <option value="resolved">Resolved</option>
+        </select>
+
+        <label htmlFor="incident-severity-filter">Severity</label>
+        <select
+          id="incident-severity-filter"
+          aria-label="Filter incidents by severity"
+          value={severityFilter}
+          onChange={handleSeverityFilterChange}
+        >
+          <option value="">All</option>
+          <option value="low">Low</option>
+          <option value="medium">Medium</option>
+          <option value="high">High</option>
+          <option value="critical">Critical</option>
+        </select>
+      </div>
+
+      {loading && <p role="status">Loading incidents...</p>}
+      {(error || actionError) && <p role="alert">{actionError ?? error}</p>}
+
+      <ul>
+        {incidents.map((incident) => {
+          const transitions = NEXT_STATUSES[incident.status];
+          return (
+            <li key={incident.id}>
+              <strong>{incident.title}</strong> ({incident.severity} - {incident.status})
+              {transitions.map((nextStatus) => (
+                <button
+                  key={nextStatus}
+                  type="button"
+                  disabled={updatingId === incident.id}
+                  aria-label={`Mark incident ${incident.id} as ${nextStatus}`}
+                  onClick={() => void handleTransition(incident.id, nextStatus)}
+                >
+                  Mark {nextStatus}
+                </button>
+              ))}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+''',
+            encoding="utf-8",
+        )
+
 
 async def _run_architecture_simulation(
     run_id: str,

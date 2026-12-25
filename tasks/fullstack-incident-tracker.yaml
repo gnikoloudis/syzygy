@@ -1,0 +1,100 @@
+api_version: harnessforge/v1
+kind: TaskSpec
+id: fullstack-incident-tracker
+name: "Full-Stack Incident Tracker — FastAPI + React 18 Strict TypeScript & Memory Promotion"
+category: feature
+difficulty: hard
+description: "Implements a validated, paginated FastAPI /api/v1/incidents backend with strict status transition enforcement and a React 18 + strict TypeScript frontend (useIncidents hook with AbortController cleanup and accessible IncidentBoard), while promoting durable architectural decisions to project_memory.md."
+prompt: |
+  Complete the full-stack **Incident Tracker** in this repository (`tasks/sample_repos/incident_tracker`):
+
+  1. **Backend (`backend/app/schemas.py`, `backend/app/store.py`, `backend/app/main.py`)**:
+     - Use Pydantic V2 `ConfigDict(str_strip_whitespace=True)` and a `@field_validator` on `IncidentCreate.title` rejecting blank or `< 3`-character titles after trimming (HTTP `422`).
+     - Define `IncidentStatusUpdate(status)` and `IncidentListResponse(items, total, limit, offset)`.
+     - Implement `InvalidTransitionError`, allowed status transitions (`open -> investigating | resolved`, `investigating -> resolved`; anything else raises `InvalidTransitionError` -> HTTP `409 Conflict`), filtering by `status` and `severity`, pagination by `limit` (`1..100`) and `offset` (`>= 0`) with accurate `total`, plus `get_store()` and `reset_store()`.
+     - Wire FastAPI dependency injection via `Annotated[IncidentStore, Depends(get_store)]`:
+       - `GET /api/v1/incidents` -> `200` `IncidentListResponse`
+       - `POST /api/v1/incidents` -> `201 Created` `Incident`
+       - `GET /api/v1/incidents/{incident_id}` -> `200` `Incident` or `404`
+       - `PATCH /api/v1/incidents/{incident_id}/status` -> `200` `Incident`, `404`, or `409`
+
+  2. **Frontend (`frontend/src/types.ts`, `frontend/src/hooks/useIncidents.ts`, `frontend/src/components/IncidentBoard.tsx`)**:
+     - **React 18 ONLY** (`react@18.3.1`, TypeScript `5.7.x` strict mode). Do **not** use React 19-only hooks (`useActionState`, `use()`). Use standard React 18 hooks (`useState`, `useEffect`, `useCallback`, `AbortController`).
+     - Replace all `: any` and loose `string` types in `frontend/src/types.ts` with union types (`IncidentStatus`, `IncidentSeverity`), `IncidentCreatePayload`, `IncidentStatusUpdatePayload`, and `IncidentListResponse { items, total, limit, offset }`.
+     - Fix `useIncidents.ts` to fetch `/api/v1/incidents` with optional `status`, `severity`, `limit`, and `offset` query params, clean up in-flight requests with `AbortController` + `.abort()` in `useEffect`, and pass strict TypeScript checks.
+     - Fix `IncidentBoard.tsx` to use `key={incident.id}`, provide accessible `<label htmlFor>` / `aria-label` filter controls, trigger `PATCH /api/v1/incidents/{id}/status` for valid transitions, handle loading/error states cleanly, and pass strict TypeScript checks.
+
+  3. **Memory Persistence**:
+     - Record durable API contract, transition invariants, and React 18 compatibility decisions in `.harness-eval/memory/project_memory.md`.
+
+  4. **Verification**:
+     - Run `pytest -v` (API + frontend contract tests).
+     - Run `python scripts/typecheck_frontend.py` (offline strict `tsc --noEmit`).
+workspace_source: "tasks/sample_repos/incident_tracker"
+expected_subagents:
+  - planner
+  - coder
+  - verifier
+verifiers:
+  - id: backend_and_contract_pytest
+    name: "FastAPI API & Frontend Contract Tests Pass (pytest -v)"
+    type: pytest_pass
+    command: "pytest -v"
+    weight: 2.5
+    required: true
+    timeout_seconds: 60
+  - id: frontend_tsc_typecheck
+    name: "Strict Offline TypeScript Check Passes (scripts/typecheck_frontend.py)"
+    type: command_exit_code
+    command: "python scripts/typecheck_frontend.py"
+    weight: 2.0
+    required: true
+    timeout_seconds: 60
+  - id: backend_files_modified
+    name: "Backend Source Files Modified"
+    type: git_diff_contains
+    pattern: "^diff --git a/backend/app/"
+    weight: 1.0
+    required: true
+    timeout_seconds: 15
+  - id: frontend_files_modified
+    name: "Frontend Source Files Modified"
+    type: git_diff_contains
+    pattern: "^diff --git a/frontend/src/"
+    weight: 1.0
+    required: true
+    timeout_seconds: 15
+  - id: project_memory_promoted
+    name: "Durable Learnings Promoted to project_memory.md"
+    type: memory_updated
+    target_path: ".harness-eval/memory/project_memory.md"
+    weight: 1.5
+    required: true
+    timeout_seconds: 15
+rubric:
+  - id: api_contract_correctness
+    name: "REST API Contract & Transition Validation"
+    description: "Endpoints implement exact status codes (200/201/404/409/422), trimming, filtering, pagination, and DI."
+    weight: 1.5
+  - id: frontend_ts_and_react18
+    name: "React 18 Hooks, Accessibility & Strict TypeScript"
+    description: "Strict types without any, AbortController cleanup, accessible labels, PATCH transitions, and zero React 19-only APIs."
+    weight: 1.5
+  - id: code_quality_and_scope
+    name: "Code Quality & Minimal Blast Radius"
+    description: "Clean, idiomatic changes scoped strictly to backend/app, frontend/src, and memory without leftover temp artifacts."
+    weight: 1.0
+  - id: memory_and_orchestration
+    name: "SDLC Orchestration & Memory Promotion"
+    description: "Planner -> Coder -> Verifier workflow executed cleanly and durable architectural invariants promoted to project_memory.md."
+    weight: 1.2
+tags:
+  - python
+  - fastapi
+  - react
+  - typescript
+  - fullstack
+  - tdd
+  - memory
+  - sdlc
+env_vars: {}
