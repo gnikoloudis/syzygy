@@ -7,6 +7,7 @@ metadata:
   description: Memory-augmented 3-subagent SDLC pipeline combining shared semantic project memory, session
     working memory JSON, Knowledge Graph MCP memory, private per-agent scratchpads, least-privilege read/read_write
     enforcement, and auto-generated /recall + /remember skills.
+  category: Analysis
   tags:
   - multi-agent
   - memory

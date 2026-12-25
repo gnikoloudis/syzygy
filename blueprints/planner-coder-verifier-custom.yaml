@@ -7,6 +7,7 @@ metadata:
   description: 'Hierarchical 3-subagent architecture enforcing separation of concerns: Root Orchestrator
     delegates discovery to Planner, implementation to Coder, and independent test/diff verification to
     Verifier with up to 3 critic retry loops.'
+  category: SDLC
   tags:
   - multi-agent
   - actor-critic
@@ -1051,7 +1052,6 @@ commands:
     Formulate concrete, prioritized architectural and code improvements (e.g. High, Medium, Low priority)
     with exact file references and rationale. Return your comprehensive evaluation report and proposed
     improvements plan.'
-  agent: null
 hooks:
 - id: enforce_orchestrator_delegation
   event: PreToolUse

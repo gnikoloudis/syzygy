@@ -6,6 +6,7 @@ metadata:
   version: 1.0.0
   description: 'Example OpenCode multi-agent architecture with per-agent MCP scoping: Context7 docs for
     the planner, Postgres for the API engineer, and Playwright exclusively for the E2E QA verifier.'
+  category: Opencode
   tags:
   - opencode
   - mcp
@@ -36,6 +37,7 @@ orchestrator:
   - subagent
   mcp_servers:
   - context7
+  embedded_mcp_servers: []
   permissions:
     allow_shell: false
     allow_write: false
@@ -52,6 +54,7 @@ orchestrator:
 subagents:
 - id: api_researcher
   name: Framework & Docs Researcher
+  role_id: null
   role: Queries Context7 MCP for current library APIs and migration guides
   model: reasoning
   harness_models:
@@ -63,6 +66,7 @@ subagents:
   - glob
   mcp_servers:
   - context7
+  embedded_mcp_servers: []
   permissions:
     allow_shell: false
     allow_write: false
@@ -74,6 +78,7 @@ subagents:
   max_turns: 10
 - id: data_engineer
   name: Data & API Engineer
+  role_id: null
   role: Writes SQL migrations, FastAPI endpoints, and inspects schema via Postgres MCP
   model: coding
   harness_models:
@@ -88,6 +93,7 @@ subagents:
   - bash
   mcp_servers:
   - postgres
+  embedded_mcp_servers: []
   permissions:
     allow_shell: true
     allow_write: true
@@ -99,6 +105,7 @@ subagents:
   max_turns: 20
 - id: e2e_qa_tester
   name: Browser E2E QA Tester
+  role_id: null
   role: Uses Playwright MCP exclusively to verify rendered UI flows and API integration
   model: fast
   harness_models:
@@ -110,6 +117,7 @@ subagents:
   - bash
   mcp_servers:
   - playwright
+  embedded_mcp_servers: []
   permissions:
     allow_shell: true
     allow_write: false
@@ -119,6 +127,7 @@ subagents:
     - rm -rf /
     - git push --force
   max_turns: 12
+roles: []
 skills: []
 commands: []
 hooks: []
@@ -128,7 +137,9 @@ mcp_servers:
   transport: http
   command: null
   args: []
+  cwd: null
   url: https://mcp.context7.com/mcp
+  headers: {}
   env: {}
 - id: postgres
   description: PostgreSQL schema inspection and SQL query execution
@@ -138,7 +149,9 @@ mcp_servers:
   - -y
   - '@modelcontextprotocol/server-postgres'
   - ${DATABASE_URL}
+  cwd: null
   url: null
+  headers: {}
   env:
     DATABASE_URL: ${DATABASE_URL}
 - id: playwright
@@ -149,7 +162,9 @@ mcp_servers:
   - -y
   - '@playwright/mcp@latest'
   - --headless
+  cwd: null
   url: null
+  headers: {}
   env: {}
 topology:
   pattern: generator-verifier-loop

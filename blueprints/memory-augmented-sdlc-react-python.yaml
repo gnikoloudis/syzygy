@@ -7,6 +7,7 @@ metadata:
   description: Memory-augmented 3-subagent SDLC pipeline combining shared semantic project memory, session
     working memory JSON, Knowledge Graph MCP memory, private per-agent scratchpads, least-privilege read/read_write
     enforcement, and auto-generated /recall + /remember skills.
+  category: SDLC
   tags:
   - multi-agent
   - memory
@@ -819,23 +820,23 @@ visual_layout:
       x: -135.0
       y: 309.0
     verifier:
-      x: 813.0
-      y: 223.0
+      x: 753.0
+      y: 473.0
     enforce_orchestrator_delegation:
       x: 42.0
       y: -299.0
     mcp:code-graph:
-      x: 532.0
-      y: 1364.0
+      x: 770.0
+      y: 948.0
     memory:project_memory:
-      x: 136.0
-      y: 866.0
+      x: -272.0
+      y: 1469.0
     memory:session_notes:
-      x: 763.0
-      y: 868.0
+      x: 57.0
+      y: 1458.0
     memory:kg_memory:
-      x: 445.0
-      y: 871.0
+      x: -623.0
+      y: 1487.0
     fastapi-expert:
       x: -416.0
       y: 836.0

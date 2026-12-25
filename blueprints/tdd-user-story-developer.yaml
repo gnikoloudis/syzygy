@@ -6,6 +6,7 @@ metadata:
   version: 1.0.0
   description: Complete TDD system that reads user stories, drafts failing tests first, develops implementation,
     and runs pytest verification.
+  category: SDLC
   tags:
   - claude_code
   - mcp

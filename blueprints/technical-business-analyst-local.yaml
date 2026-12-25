@@ -8,6 +8,7 @@ metadata:
     Code, and Antigravity. Elicits business requirements, models Mermaid workflows & delivery specs, authors
     Wikipedia-standard Epics & User Stories (Connextra format, Ron Jeffries' 3 Cs, Bill Wake's INVEST,
     and BDD Given/When/Then Acceptance Criteria bridging Development and Testing), and audits traceability.
+  category: Analysis
   tags:
   - business-analysis
   - user-stories

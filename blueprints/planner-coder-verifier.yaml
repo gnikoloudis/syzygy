@@ -7,6 +7,7 @@ metadata:
   description: 'Hierarchical 3-subagent architecture enforcing separation of concerns: Root Orchestrator
     delegates discovery to Planner, implementation to Coder, and independent test/diff verification to
     Verifier with up to 3 critic retry loops.'
+  category: SDLC
   tags:
   - multi-agent
   - actor-critic

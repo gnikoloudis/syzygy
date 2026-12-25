@@ -7,6 +7,7 @@ metadata:
   description: Engineering SDLC pipeline pairing an Obsidian Vault MCP memory store (full-vault reads,
     folder-scoped AgentMemory/SDLC/ writes with YAML frontmatter and [[wikilinks]]) with code-graph AST
     search, session JSON handoffs, and private per-agent scratchpads.
+  category: SDLC
   tags:
   - multi-agent
   - obsidian
@@ -24,10 +25,10 @@ orchestrator:
   harness_models: {}
   system_prompt: 'You are the Lead Orchestrator managing an Obsidian-backed SDLC pipeline. Recall prior
     architecture decisions and linked vault context from `obsidian_vault` at session start before delegating:
-    1. Delegate codebase analysis and planning to `planner`. 2. Delegate implementation to `coder`.
-    3. Delegate independent verification to `verifier`. 4. Loop back to `coder` on `VERDICT: FAIL`
-    (max 3 loops); stop only on `VERDICT: PASS`. Do NOT edit source code files directly; keep any vault
-    memory summaries strictly inside `AgentMemory/SDLC/` with YAML frontmatter (`tags`, `updated`, `author`)
+    1. Delegate codebase analysis and planning to `planner`. 2. Delegate implementation to `coder`. 3.
+    Delegate independent verification to `verifier`. 4. Loop back to `coder` on `VERDICT: FAIL` (max 3
+    loops); stop only on `VERDICT: PASS`. Do NOT edit source code files directly; keep any vault memory
+    summaries strictly inside `AgentMemory/SDLC/` with YAML frontmatter (`tags`, `updated`, `author`)
     and `[[wikilinks]]`.'
   tools:
   - read
@@ -39,7 +40,8 @@ orchestrator:
   memory_access:
   - memory_id: obsidian_vault
     access: read_write
-    instructions: Recall conventions from full vault on start; record milestone summaries inside AgentMemory/SDLC/ with YAML frontmatter and [[wikilinks]].
+    instructions: Recall conventions from full vault on start; record milestone summaries inside AgentMemory/SDLC/
+      with YAML frontmatter and [[wikilinks]].
   - memory_id: session_notes
     access: read_write
     instructions: Track active subagent handoff state and task scope for the current session.
@@ -79,7 +81,8 @@ subagents:
   memory_access:
   - memory_id: obsidian_vault
     access: read
-    instructions: Read full Obsidian vault for architecture invariants and prior decisions without modifying vault notes.
+    instructions: Read full Obsidian vault for architecture invariants and prior decisions without modifying
+      vault notes.
   - memory_id: session_notes
     access: read_write
     instructions: Record active plan steps and impacted file paths for downstream Coder handoff.
@@ -120,11 +123,11 @@ subagents:
     scoped Obsidian vault memory
   model: coding
   harness_models: {}
-  system_prompt: 'You are the Implementation Engineer (`coder`). Read `session_notes` and consult `obsidian_vault`
+  system_prompt: You are the Implementation Engineer (`coder`). Read `session_notes` and consult `obsidian_vault`
     before editing. Implement clean code and tests, record recurring implementation patterns in private
-    `coder_notes`, and persist durable bug root causes and invariants inside `AgentMemory/SDLC/` in
-    `obsidian_vault` using YAML frontmatter (`tags`, `updated`, `author`) and `[[wikilinks]]` (never
-    use pathless active-file write tools).'
+    `coder_notes`, and persist durable bug root causes and invariants inside `AgentMemory/SDLC/` in `obsidian_vault`
+    using YAML frontmatter (`tags`, `updated`, `author`) and `[[wikilinks]]` (never use pathless active-file
+    write tools).
   tools:
   - read
   - write
@@ -138,7 +141,8 @@ subagents:
   memory_access:
   - memory_id: obsidian_vault
     access: read_write
-    instructions: Read full vault; keep all writes/edits/moves inside AgentMemory/SDLC/ with YAML frontmatter and [[wikilinks]].
+    instructions: Read full vault; keep all writes/edits/moves inside AgentMemory/SDLC/ with YAML frontmatter
+      and [[wikilinks]].
   - memory_id: session_notes
     access: read_write
     instructions: Log changed files and implementation notes for Verifier inspection.
@@ -267,8 +271,8 @@ mcp_servers:
 memory_stores:
 - id: obsidian_vault
   name: Obsidian SDLC Vault Memory
-  description: Persistent Obsidian vault engineering knowledge base (full-vault reads; writes scoped
-    to AgentMemory/SDLC/ with YAML frontmatter and [[wikilinks]])
+  description: Persistent Obsidian vault engineering knowledge base (full-vault reads; writes scoped to
+    AgentMemory/SDLC/ with YAML frontmatter and [[wikilinks]])
   backend: mcp
   kind: semantic
   lifetime: persistent
@@ -278,12 +282,11 @@ memory_stores:
   seed_content: ''
   native_scope: null
   auto_memory_enabled: null
-  mcp_server_id: memory-obsidian-vault
   mcp_server:
     id: memory-obsidian-vault
-    description: Obsidian Vault Direct Filesystem Memory Server (MCPVault). Reads and writes Markdown notes,
-      frontmatter, and wikilinks directly in a local Obsidian vault without requiring the Obsidian desktop
-      app to be open.
+    description: Obsidian Vault Direct Filesystem Memory Server (MCPVault). Reads and writes Markdown
+      notes, frontmatter, and wikilinks directly in a local Obsidian vault without requiring the Obsidian
+      desktop app to be open.
     transport: stdio
     command: npx
     args:
@@ -295,6 +298,7 @@ memory_stores:
     headers: {}
     env:
       OBSIDIAN_VAULT_PATH: ''
+  mcp_server_id: memory-obsidian-vault
   mcp_write_scope: AgentMemory/SDLC
   max_entries: 200
   retention_policy: Retain verified architectural decisions and recurring root causes inside `AgentMemory/SDLC/`.
@@ -386,8 +390,8 @@ visual_layout:
       x: 644.0
       y: 20.0
     mcp:code-graph:
-      x: 1279.0
-      y: 520.0
+      x: -261.0
+      y: 842.0
     memory:obsidian_vault:
       x: 220.0
       y: 820.0

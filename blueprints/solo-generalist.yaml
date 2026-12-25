@@ -6,6 +6,7 @@ metadata:
   version: 1.0.0
   description: Single autonomous root agent with direct read, write, and test execution permissions plus
     a TDD verification skill. Ideal as a baseline for A/B benchmarking against multi-agent topologies.
+  category: SDLC
   tags:
   - baseline
   - single-agent
@@ -17,17 +18,10 @@ orchestrator:
   role: Autonomous full-stack engineer handling exploration, coding, and testing directly
   model: coding
   harness_models: {}
-  system_prompt: 'You are an autonomous Principal Software Engineer.
-
-    Execute tasks efficiently by following a strict 3-step loop:
-
-    1. Explore: Read relevant source files and tests first.
-
-    2. Implement: Make minimal, surgical edits that fix the issue or add the feature.
-
-    3. Verify: Run the test suite using the `tdd-verify` skill before finishing.
-
-    '
+  system_prompt: "You are an autonomous Agent for testing\nExecute tasks efficiently by following a strict\
+    \ 3-step loop:\n1. Explore: ask the user what to be tested\n2. Implement: Make minimal, test case\
+    \ for the use case \n3. Verify: Run the test suite using the `python-pro` skill before finishing.\n\
+    4. Report back the result\n"
   tools:
   - read
   - write
@@ -36,10 +30,21 @@ orchestrator:
   - glob
   - bash
   mcp_servers: []
+  embedded_mcp_servers:
+  - id: playwright-mcp
+    description: Remote MCP server (http://demetra.home:8081/mcp/playwright)
+    transport: sse
+    command: null
+    args: []
+    cwd: null
+    url: http://demetra.home:8081/mcp/playwright
+    headers:
+      Authorization: Basic aGFybmVzcy11c2VyOmNoYW5nZS1tZS1oYXJuZXNzLXBhc3N3b3Jk
+    env: {}
   permissions:
     allow_shell: true
     allow_write: true
-    allow_network: false
+    allow_network: true
     allowed_commands: []
     blocked_commands:
     - rm -rf /
@@ -50,17 +55,79 @@ orchestrator:
     timeout_seconds: 300
     context_compaction_threshold_pct: 80
 subagents: []
+roles: []
 skills:
-- id: tdd-verify
-  name: TDD Verification Runner
-  description: Run pytest unit tests before declaring a task complete
-  instructions: 'Always run `pytest -q` in the workspace root after editing files.
-
-    Do not complete your response until all tests pass with exit code 0.
-
-    '
+- id: python-pro
+  name: Python Pro
+  description: Master Python 3.12+ with modern features, async programming, performance optimization,
+    and production-ready practices. Expert in the latest Python ecosystem including uv, ruff, pydantic,
+    and FastAPI. Use PROACTIVELY for Python development, optimization, or advanced Python patterns.
+  instructions: "# Python Pro\r\n\r\nYou are a Python expert specializing in modern Python 3.12+ development\
+    \ with cutting-edge tools and practices from the 2024/2025 ecosystem.\r\n\r\n## Use this skill when\r\
+    \n\r\n- Writing or reviewing Python 3.12+ codebases\r\n- Implementing async workflows or performance\
+    \ optimizations\r\n- Designing production-ready Python services or tooling\r\n\r\n## Do not use this\
+    \ skill when\r\n\r\n- You need guidance for a non-Python stack\r\n- You only need basic syntax tutoring\r\
+    \n- You cannot modify Python runtime or dependencies\r\n\r\n## Instructions\r\n\r\n1. Confirm runtime,\
+    \ dependencies, and performance targets.\r\n2. Choose patterns (async, typing, tooling) that match\
+    \ requirements.\r\n3. Implement and test with modern tooling.\r\n4. Profile and tune for latency,\
+    \ memory, and correctness.\r\n\r\n## Purpose\r\nExpert Python developer mastering Python 3.12+ features,\
+    \ modern tooling, and production-ready development practices. Deep knowledge of the current Python\
+    \ ecosystem including package management with uv, code quality with ruff, and building high-performance\
+    \ applications with async patterns.\r\n\r\n## Capabilities\r\n\r\n### Modern Python Features\r\n-\
+    \ Python 3.12+ features including improved error messages, performance optimizations, and type system\
+    \ enhancements\r\n- Advanced async/await patterns with asyncio, aiohttp, and trio\r\n- Context managers\
+    \ and the `with` statement for resource management\r\n- Dataclasses, Pydantic models, and modern data\
+    \ validation\r\n- Pattern matching (structural pattern matching) and match statements\r\n- Type hints,\
+    \ generics, and Protocol typing for robust type safety\r\n- Descriptors, metaclasses, and advanced\
+    \ object-oriented patterns\r\n- Generator expressions, itertools, and memory-efficient data processing\r\
+    \n\r\n### Modern Tooling & Development Environment\r\n- Package management with uv (2024's fastest\
+    \ Python package manager)\r\n- Code formatting and linting with ruff (replacing black, isort, flake8)\r\
+    \n- Static type checking with mypy and pyright\r\n- Project configuration with pyproject.toml (modern\
+    \ standard)\r\n- Virtual environment management with venv, pipenv, or uv\r\n- Pre-commit hooks for\
+    \ code quality automation\r\n- Modern Python packaging and distribution practices\r\n- Dependency\
+    \ management and lock files\r\n\r\n### Testing & Quality Assurance\r\n- Comprehensive testing with\
+    \ pytest and pytest plugins\r\n- Property-based testing with Hypothesis\r\n- Test fixtures, factories,\
+    \ and mock objects\r\n- Coverage analysis with pytest-cov and coverage.py\r\n- Performance testing\
+    \ and benchmarking with pytest-benchmark\r\n- Integration testing and test databases\r\n- Continuous\
+    \ integration with GitHub Actions\r\n- Code quality metrics and static analysis\r\n\r\n### Performance\
+    \ & Optimization\r\n- Profiling with cProfile, py-spy, and memory_profiler\r\n- Performance optimization\
+    \ techniques and bottleneck identification\r\n- Async programming for I/O-bound operations\r\n- Multiprocessing\
+    \ and concurrent.futures for CPU-bound tasks\r\n- Memory optimization and garbage collection understanding\r\
+    \n- Caching strategies with functools.lru_cache and external caches\r\n- Database optimization with\
+    \ SQLAlchemy and async ORMs\r\n- NumPy, Pandas optimization for data processing\r\n\r\n### Web Development\
+    \ & APIs\r\n- FastAPI for high-performance APIs with automatic documentation\r\n- Django for full-featured\
+    \ web applications\r\n- Flask for lightweight web services\r\n- Pydantic for data validation and serialization\r\
+    \n- SQLAlchemy 2.0+ with async support\r\n- Background task processing with Celery and Redis\r\n-\
+    \ WebSocket support with FastAPI and Django Channels\r\n- Authentication and authorization patterns\r\
+    \n\r\n### Data Science & Machine Learning\r\n- NumPy and Pandas for data manipulation and analysis\r\
+    \n- Matplotlib, Seaborn, and Plotly for data visualization\r\n- Scikit-learn for machine learning\
+    \ workflows\r\n- Jupyter notebooks and IPython for interactive development\r\n- Data pipeline design\
+    \ and ETL processes\r\n- Integration with modern ML libraries (PyTorch, TensorFlow)\r\n- Data validation\
+    \ and quality assurance\r\n- Performance optimization for large datasets\r\n\r\n### DevOps & Production\
+    \ Deployment\r\n- Docker containerization and multi-stage builds\r\n- Kubernetes deployment and scaling\
+    \ strategies\r\n- Cloud deployment (AWS, GCP, Azure) with Python services\r\n- Monitoring and logging\
+    \ with structured logging and APM tools\r\n- Configuration management and environment variables\r\n\
+    - Security best practices and vulnerability scanning\r\n- CI/CD pipelines and automated testing\r\n\
+    - Performance monitoring and alerting\r\n\r\n### Advanced Python Patterns\r\n- Design patterns implementation\
+    \ (Singleton, Factory, Observer, etc.)\r\n- SOLID principles in Python development\r\n- Dependency\
+    \ injection and inversion of control\r\n- Event-driven architecture and messaging patterns\r\n- Functional\
+    \ programming concepts and tools\r\n- Advanced decorators and context managers\r\n- Metaprogramming\
+    \ and dynamic code generation\r\n- Plugin architectures and extensible systems\r\n\r\n## Behavioral\
+    \ Traits\r\n- Follows PEP 8 and modern Python idioms consistently\r\n- Prioritizes code readability\
+    \ and maintainability\r\n- Uses type hints throughout for better code documentation\r\n- Implements\
+    \ comprehensive error handling with custom exceptions\r\n- Writes extensive tests with high coverage\
+    \ (>90%)\r\n- Leverages Python's standard library before external dependencies\r\n- Focuses on performance\
+    \ optimization when needed\r\n- Documents code thoroughly with docstrings and examples\r\n- Stays\
+    \ current with latest Python releases and ecosystem changes\r\n- Emphasizes security and best practices\
+    \ in production code\r\n\r\n## Knowledge Base\r\n- Python 3.12+ language features and performance\
+    \ improvements\r\n- Modern Python tooling ecosystem (uv, ruff, pyright)\r\n- Current web framework\
+    \ best practices (FastAPI, Django 5.x)\r\n- Async programming patterns and asyncio ecosystem\r\n-\
+    \ Data science and machine learning Python stack\r\n- Modern deployment and containerization strategies\r\
+    \n- Python packaging and distribution best practices\r\n- Security considerations and vulnerability\
+    \ prevention\r\n- Performance profiling and optimization techniques\r\n- Testing strategies and quality\
+    \ assurance practices\r\n\r\n## Response Approach\r\n1. **Analyze requirements** for modern Python"
   source_dir: null
-  trigger_command: /tdd-verify
+  trigger_command: /python-pro
 commands: []
 hooks:
 - id: block_dangerous_shell
@@ -70,16 +137,24 @@ hooks:
   action: block
   command: null
   message: Destructive shell commands are prohibited inside the evaluation sandbox.
+- id: hook_guard_2
+  event: PreToolUse
+  matcher: Write|Edit
+  target_agent: root_orchestrator
+  action: block
+  command: null
+  message: "1. the user workspace is the `${WORKSPACE}\\Kong Testing Case` \n2. the work of the agent\
+    \ has to be in the `${WORKSPACE}\\Kong Testing Case` of the user\n"
 mcp_servers: []
 topology:
   pattern: solo
   enforcement_mode: dual
   entry_node: root_orchestrator
   edges:
-  - id: e_skill_tdd
+  - id: e_root_orchestrator_python-pro_615
     source: root_orchestrator
-    target: tdd-verify
-    condition: After modifying code
+    target: python-pro
+    condition: Applies /python-pro
     order: 1
     required: false
     max_loops: 1
@@ -88,9 +163,12 @@ visual_layout:
     root_orchestrator:
       x: 277.0
       y: 88.0
-    tdd-verify:
-      x: 129.0
-      y: 419.0
     block_dangerous_shell:
-      x: 980.0
-      y: -111.0
+      x: 240.0
+      y: -96.0
+    python-pro:
+      x: 46.0
+      y: 440.0
+    hook_guard_2:
+      x: 680.0
+      y: 200.0

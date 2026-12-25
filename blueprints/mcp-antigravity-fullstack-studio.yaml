@@ -6,6 +6,7 @@ metadata:
   version: 1.0.0
   description: Example Antigravity multi-agent design connecting code-graph, stitch UI design, and postgres
     MCP servers to specialized subagents with strict least-privilege assignments.
+  category: Antygravity
   tags:
   - antigravity
   - mcp

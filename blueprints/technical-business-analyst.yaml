@@ -8,6 +8,7 @@ metadata:
     Code, and Antigravity. Elicits business requirements, models Mermaid workflows & delivery specs, authors
     Epics & User Stories (Connextra format, Ron Jeffries' 3 Cs, Bill Wake's INVEST, and BDD Given/When/Then
     Acceptance Criteria bridging Development and Testing), and audits traceability.
+  category: Analysis
   tags:
   - business-analysis
   - user-stories
@@ -45,6 +46,7 @@ orchestrator:
   - glob
   - subagent
   mcp_servers: []
+  embedded_mcp_servers: []
   permissions:
     allow_shell: false
     allow_write: false
@@ -60,6 +62,7 @@ orchestrator:
 subagents:
 - id: requirements_elicitor
   name: Alex(Discovery & Domain Analyst)
+  role_id: null
   role: Extracts structured Business Requirements (BR-xxx), Personas, Business Rules, and NFRs from stakeholder
     transcripts
   model: reasoning
@@ -75,6 +78,7 @@ subagents:
   - grep
   - glob
   mcp_servers: []
+  embedded_mcp_servers: []
   permissions:
     allow_shell: false
     allow_write: false
@@ -84,6 +88,7 @@ subagents:
   max_turns: 10
 - id: workflow_architect
   name: Process & Workflow Architect
+  role_id: null
   role: Authors WORKFLOWS_AND_DELIVERY_DOCS.md with Mermaid flowcharts, sequence diagrams, state machines,
     and data dictionary
   model: coding
@@ -112,6 +117,7 @@ subagents:
   - grep
   - glob
   mcp_servers: []
+  embedded_mcp_servers: []
   permissions:
     allow_shell: false
     allow_write: true
@@ -121,6 +127,7 @@ subagents:
   max_turns: 15
 - id: user_story_author
   name: Anna(Dev-QA Bridge)
+  role_id: null
   role: Authors EPICS_AND_USER_STORIES.md adhering to User Story standards (Connextra, 3 Cs, INVEST, BDD
     Given/When/Then, RTM)
   model: coding
@@ -151,6 +158,7 @@ subagents:
   - grep
   - glob
   mcp_servers: []
+  embedded_mcp_servers: []
   permissions:
     allow_shell: false
     allow_write: true
@@ -160,6 +168,7 @@ subagents:
   max_turns: 18
 - id: ba_qa_gatekeeper
   name: Rania(QA Gatekeeper)
+  role_id: null
   role: Audits User Stories and Workflows for 3Cs completeness, INVEST compliance, BDD testability, and
     100% BR-to-TC traceability
   model: fast
@@ -185,6 +194,7 @@ subagents:
   - grep
   - glob
   mcp_servers: []
+  embedded_mcp_servers: []
   permissions:
     allow_shell: false
     allow_write: false
@@ -192,6 +202,7 @@ subagents:
     allowed_commands: []
     blocked_commands: []
   max_turns: 10
+roles: []
 skills:
 - id: user-story
   name: User Story Standard (3Cs + INVEST + Dev-QA BDD Contract)
@@ -228,20 +239,31 @@ skills:
   trigger_command: /delivery-rtm-pack
 commands:
 - id: generate-tba-pack
-  description: Orchestrate the end-to-end Technical Business Analysis pipeline (requirements elicitation, workflow diagrams, user stories, and INVEST QA review)
+  description: Orchestrate the end-to-end Technical Business Analysis pipeline (requirements elicitation,
+    workflow diagrams, user stories, and INVEST QA review)
+  prompt: 'Execute the full 4-stage Technical Business Analysis workflow defined in `{{config_file}}`{{plugin_manifest_note}}
+    for the requested topic or stakeholder input: $ARGUMENTS
+
+
+    Follow the mandatory handoff sequence via {{orchestrator}} (do NOT write delivery specification files
+    directly):
+
+    1. Delegate to `requirements_elicitor` to analyze stakeholder inputs and catalog Business Requirements
+    (`BR-xxx`), Actor Personas, Domain Rules, and Non-Functional Requirements (`NFR-xxx`).
+
+    2. Delegate to `workflow_architect` to create `WORKFLOWS_AND_DELIVERY_DOCS.md` (Mermaid process flowcharts,
+    sequence diagrams, state lifecycle diagrams, data dictionary, and API/integration contracts).
+
+    3. Delegate to `user_story_author` to create `EPICS_AND_USER_STORIES.md` (Connextra user stories,
+    3 Cs Card/Conversation/Confirmation, BDD acceptance criteria, mapped `TC-xxx` test cases, INVEST checklist,
+    DoR/DoD, and RTM).
+
+    4. Delegate to `ba_qa_gatekeeper` to review both documents in read-only mode against the User Story
+    & INVEST criteria (`VERDICT: FAIL` loops back to `user_story_author`, up to 3 retries).'
   agent: root_orchestrator
   assigned_agents:
   - root_orchestrator
-  enabled: true
   bypass_stop_gates: false
-  prompt: |-
-    Execute the full 4-stage Technical Business Analysis workflow defined in `{{config_file}}`{{plugin_manifest_note}} for the requested topic or stakeholder input: $ARGUMENTS
-
-    Follow the mandatory handoff sequence via {{orchestrator}} (do NOT write delivery specification files directly):
-    1. Delegate to `requirements_elicitor` to analyze stakeholder inputs and catalog Business Requirements (`BR-xxx`), Actor Personas, Domain Rules, and Non-Functional Requirements (`NFR-xxx`).
-    2. Delegate to `workflow_architect` to create `WORKFLOWS_AND_DELIVERY_DOCS.md` (Mermaid process flowcharts, sequence diagrams, state lifecycle diagrams, data dictionary, and API/integration contracts).
-    3. Delegate to `user_story_author` to create `EPICS_AND_USER_STORIES.md` (Connextra user stories, 3 Cs Card/Conversation/Confirmation, BDD acceptance criteria, mapped `TC-xxx` test cases, INVEST checklist, DoR/DoD, and RTM).
-    4. Delegate to `ba_qa_gatekeeper` to review both documents in read-only mode against the User Story & INVEST criteria (`VERDICT: FAIL` loops back to `user_story_author`, up to 3 retries).
 hooks:
 - id: enforce_ba_delegation
   event: PreToolUse

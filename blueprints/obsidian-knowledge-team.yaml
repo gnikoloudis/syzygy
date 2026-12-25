@@ -4,9 +4,10 @@ metadata:
   id: obsidian-knowledge-team
   name: Obsidian Knowledge & Analysis Team
   version: 1.0.0
-  description: Domain-agnostic knowledge synthesis, research, and review team backed by an Obsidian
-    Vault MCP memory store with full-vault read access, folder-scoped writes (AgentMemory/KnowledgeTeam/),
-    YAML frontmatter, and [[wikilinks]].
+  description: Domain-agnostic knowledge synthesis, research, and review team backed by an Obsidian Vault
+    MCP memory store with full-vault read access, folder-scoped writes (AgentMemory/KnowledgeTeam/), YAML
+    frontmatter, and [[wikilinks]].
+  category: Analysis
   tags:
   - multi-agent
   - obsidian
@@ -27,8 +28,8 @@ orchestrator:
     1. Delegate discovery and source synthesis to `research_analyst`. 2. Delegate structured note authoring
     and deliverable drafting to `knowledge_author`. 3. Delegate independent quality review to `quality_reviewer`.
     4. Loop back to `knowledge_author` on `VERDICT: FAIL` (max 3 loops); stop only on `VERDICT: PASS`.
-    Do NOT edit workspace deliverable files directly; keep any vault memory writes strictly inside
-    `AgentMemory/KnowledgeTeam/` with YAML frontmatter (`tags`, `updated`, `author`) and `[[wikilinks]]`.'
+    Do NOT edit workspace deliverable files directly; keep any vault memory writes strictly inside `AgentMemory/KnowledgeTeam/`
+    with YAML frontmatter (`tags`, `updated`, `author`) and `[[wikilinks]]`.'
   tools:
   - read
   - grep
@@ -39,7 +40,8 @@ orchestrator:
   memory_access:
   - memory_id: obsidian_vault
     access: read_write
-    instructions: Search full Obsidian vault on start; keep coordinator milestone summaries inside AgentMemory/KnowledgeTeam/ with YAML frontmatter (tags, updated, author) and [[wikilinks]].
+    instructions: Search full Obsidian vault on start; keep coordinator milestone summaries inside AgentMemory/KnowledgeTeam/
+      with YAML frontmatter (tags, updated, author) and [[wikilinks]].
   - memory_id: session_notes
     access: read_write
     instructions: Track active subagent handoff state, scope, and review status for the current session.
@@ -66,9 +68,9 @@ subagents:
   model: reasoning
   harness_models: {}
   system_prompt: You are the Research Analyst in strictly read-only vault/source mode. Query the full
-    Obsidian vault (`obsidian_vault`) by tags, YAML frontmatter (`tags`, `updated`, `author`), and
-    `[[wikilinks]]` to gather prior context and conventions. Record intermediate hypotheses in private
-    `research_scratchpad` and write structured discovery findings into `session_notes` for `knowledge_author`.
+    Obsidian vault (`obsidian_vault`) by tags, YAML frontmatter (`tags`, `updated`, `author`), and `[[wikilinks]]`
+    to gather prior context and conventions. Record intermediate hypotheses in private `research_scratchpad`
+    and write structured discovery findings into `session_notes` for `knowledge_author`.
   tools:
   - read
   - grep
@@ -118,11 +120,11 @@ subagents:
   role: Synthesizes deliverables and writes structured Obsidian vault notes scoped to AgentMemory/KnowledgeTeam/
   model: coding
   harness_models: {}
-  system_prompt: 'You are the Knowledge Author. Read `session_notes` and consult `obsidian_vault` before
+  system_prompt: You are the Knowledge Author. Read `session_notes` and consult `obsidian_vault` before
     authoring deliverables. Structure all Obsidian notes with YAML frontmatter (`tags`, `updated`, `author`)
     and `[[wikilinks]]`, keep all vault writes, edits, appends, and moves strictly inside `AgentMemory/KnowledgeTeam/`
     (never invoke pathless active-file write tools), and record reusable authoring checklists in private
-    `author_notes`.'
+    `author_notes`.
   tools:
   - read
   - write
@@ -134,7 +136,8 @@ subagents:
   memory_access:
   - memory_id: obsidian_vault
     access: read_write
-    instructions: Read full vault for context; write/edit/move notes strictly inside AgentMemory/KnowledgeTeam/ using YAML frontmatter (tags, updated, author) and [[wikilinks]].
+    instructions: Read full vault for context; write/edit/move notes strictly inside AgentMemory/KnowledgeTeam/
+      using YAML frontmatter (tags, updated, author) and [[wikilinks]].
   - memory_id: session_notes
     access: read_write
     instructions: Log authored deliverables, vault note paths, and revision updates for quality_reviewer.
@@ -256,12 +259,11 @@ memory_stores:
   seed_content: ''
   native_scope: null
   auto_memory_enabled: null
-  mcp_server_id: memory-obsidian-vault
   mcp_server:
     id: memory-obsidian-vault
-    description: Obsidian Vault Direct Filesystem Memory Server (MCPVault). Reads and writes Markdown notes,
-      frontmatter, and wikilinks directly in a local Obsidian vault without requiring the Obsidian desktop
-      app to be open.
+    description: Obsidian Vault Direct Filesystem Memory Server (MCPVault). Reads and writes Markdown
+      notes, frontmatter, and wikilinks directly in a local Obsidian vault without requiring the Obsidian
+      desktop app to be open.
     transport: stdio
     command: npx
     args:
@@ -273,6 +275,7 @@ memory_stores:
     headers: {}
     env:
       OBSIDIAN_VAULT_PATH: ''
+  mcp_server_id: memory-obsidian-vault
   mcp_write_scope: AgentMemory/KnowledgeTeam
   max_entries: null
   retention_policy: Retain verified synthesis notes with YAML frontmatter (`tags`, `updated`, `author`)
