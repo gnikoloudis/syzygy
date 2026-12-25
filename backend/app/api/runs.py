@@ -253,27 +253,11 @@ async def api_evaluate_deployed_directory(req: EvaluateDirectoryRequest) -> RunR
 
     chosen_task_id = req.task_id
     # Auto-detect the true domain task when evaluating a deployed folder so mismatched sample tasks (e.g. bugfix-auth-token) never misfire
-    has_tba_deliverables = (
-        (target_path / "WORKFLOWS_AND_DELIVERY_DOCS.md").exists()
-        or (target_path / "EPICS_AND_USER_STORIES.md").exists()
-        or "technical-business-analyst" in arch_id
-        or "tba" in arch_id
-        or "test_application_docs" in str(target_path)
-    )
-    has_consulting_deliverable = (
-        (target_path / "EXECUTIVE_MEMO.md").exists()
-        or "consulting" in arch_id
-    )
     is_mismatched_auth_default = (
         chosen_task_id == "bugfix-auth-token" and not (target_path / "token_validator.py").exists()
     )
     if not chosen_task_id or is_mismatched_auth_default:
-        if has_tba_deliverables:
-            chosen_task_id = "tba-focusflow-todo-app" if get_task("tba-focusflow-todo-app") else "tba-chargeback-dispute-system"
-        elif has_consulting_deliverable:
-            chosen_task_id = "consulting-saas-turnaround"
-        else:
-            chosen_task_id = "auto-detected-project-eval"
+        chosen_task_id = "auto-detected-project-eval"
 
     task_tuple = get_task(chosen_task_id)
     task_name = (

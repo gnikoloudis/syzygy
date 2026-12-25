@@ -1191,7 +1191,7 @@ verifiers:
 .\\.venv\\Scripts\\syzygy-harness.exe run planner-coder-verifier bugfix-auth-token --harness claude_code
 
 # Evaluate deliverables inside an already-deployed project directory
-.\\.venv\\Scripts\\syzygy-harness.exe evaluate-dir "D:\\MyProject" --task tba-focusflow-todo-app`,
+.\\.venv\\Scripts\\syzygy-harness.exe evaluate-dir "D:\\MyProject" --task fullstack-incident-tracker`,
           },
         ],
       },

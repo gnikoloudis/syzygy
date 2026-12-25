@@ -695,7 +695,7 @@ AcmeCloud Inc. currently generates **$24.5M in Total ARR** (14.0% YoY growth), b
             encoding="utf-8",
         )
 
-    elif task_id in ("tba-chargeback-dispute-system", "tba-focusflow-todo-app"):
+    elif task_id == "tba-chargeback-dispute-system":
         workflows_doc = sandbox_dir / "WORKFLOWS_AND_DELIVERY_DOCS.md"
         workflows_doc.write_text(
             """# Technical Business Analysis Delivery Pack: Workflows, State Lifecycle & Data Dictionary

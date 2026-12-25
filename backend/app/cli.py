@@ -330,7 +330,7 @@ def cmd_run(
 
 @app.command("evaluate-dir")
 def cmd_evaluate_dir(
-    project_dir: str = typer.Argument(..., help="Path to deployed project directory (e.g. test_application_docs)"),
+    project_dir: str = typer.Argument(..., help="Path to deployed project directory (e.g. my-project)"),
     task_id: Optional[str] = typer.Option(None, "--task", "-k", help="Optional benchmark task ID for verifier checks"),
 ) -> None:
     """Evaluate a deployed project directory using its .harness-eval telemetry & deliverables, and run the AI Advisor."""
