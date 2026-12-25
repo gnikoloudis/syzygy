@@ -201,7 +201,7 @@ def test_deploy_and_evaluate_specific_project_directory(client: TestClient, tmp_
         json={
             "harness": "opencode",
             "target_directory": str(tmp_path),
-            "task_id": "tba-focusflow-todo-app",
+            "task_id": "feature-rate-limiter",
         },
     )
     assert exp_resp.status_code == 200
@@ -214,7 +214,7 @@ def test_deploy_and_evaluate_specific_project_directory(client: TestClient, tmp_
         "/api/runs/evaluate-directory",
         json={
             "project_directory": str(tmp_path),
-            "task_id": "tba-focusflow-todo-app",
+            "task_id": "feature-rate-limiter",
             "architecture_id": "technical-business-analyst",
             "harness": "opencode",
         },
