@@ -724,3 +724,80 @@ export interface DirectoryImportCommitResponse {
   action: "created" | "updated" | "preview";
   diagnostics: DirectoryImportDiagnostics;
 }
+
+export type KitHarnessType = "antigravity" | "opencode" | "opencode_v2";
+export type KitDeployTarget = "global" | "package_dir" | "package_zip";
+export type KitTelemetryMode = "local_telemetry" | "none" | "full_harness_eval";
+
+export interface KitRequestPayload {
+  harness: KitHarnessType;
+  deploy_target: KitDeployTarget;
+  telemetry_mode: KitTelemetryMode;
+  kit_id?: string | null;
+  output_dir?: string | null;
+  start_disabled?: boolean;
+  preserve_existing_memory?: boolean;
+  skip_global_mcp_duplicates?: boolean;
+  set_default_agent?: boolean;
+}
+
+export interface KitCompilationResult {
+  kit_id: string;
+  architecture_id: string;
+  architecture_name: string;
+  architecture_version: string;
+  harness: KitHarnessType;
+  deploy_target: KitDeployTarget;
+  telemetry_mode: KitTelemetryMode;
+  start_disabled: boolean;
+  preserve_existing_memory: boolean;
+  skip_global_mcp_duplicates: boolean;
+  set_default_agent: boolean;
+  install_root?: string | null;
+  files: CompiledFile[];
+  memory_files: string[];
+  skipped_global_mcps: string[];
+  notes: string[];
+  warnings: string[];
+  manifest: Record<string, unknown>;
+  install_commands: string[];
+  launch_instructions: string[];
+}
+
+export interface KitDeployResponse {
+  installed: boolean;
+  kit_id: string;
+  architecture_id: string;
+  harness: KitHarnessType;
+  deploy_target: KitDeployTarget;
+  telemetry_mode: KitTelemetryMode;
+  install_path?: string | null;
+  zip_bytes_length?: number;
+  files_written: string[];
+  preserved_memory_files: string[];
+  skipped_global_mcps: string[];
+  owned_config_keys?: string[];
+  notes: string[];
+  warnings: string[];
+  install_commands: string[];
+  launch_instructions: string[];
+  manifest: Record<string, unknown>;
+}
+
+export interface InstalledKitSummary {
+  kit_id: string;
+  architecture_id: string;
+  architecture_name: string;
+  architecture_version: string;
+  harness: KitHarnessType;
+  telemetry_mode: KitTelemetryMode;
+  install_path: string;
+  enabled: boolean;
+  installed_at?: string | null;
+  memory_dir?: string | null;
+  telemetry_dir?: string | null;
+  owned_files_count: number;
+  owned_config_keys: string[];
+  has_telemetry: boolean;
+  notes: string[];
+}

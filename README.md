@@ -347,7 +347,7 @@ Run via `syzygy-harness` (with `backend/.venv` activated) or `backend/.venv/Scri
 | Group | Endpoints |
 | :--- | :--- |
 | **Health & Config** | `GET /api/health`, `GET /api/config`, `PUT /api/config`, `POST /api/config/reset-pricing` |
-| **Blueprints, Patterns & Import** | `GET /api/blueprints`, `GET /api/blueprints/patterns`, `POST /api/blueprints/from-pattern`, `GET /api/blueprints/mcp-catalog`, `GET /api/blueprints/builtin-commands`, `POST /api/blueprints/import-directory/preview`, `POST /api/blueprints/import-directory`, `GET /api/blueprints/{id}`, `POST /api/blueprints`, `POST /api/blueprints/inspect-skill-dir`, `POST /api/blueprints/parse-skill-upload`, `POST /api/blueprints/convert-yaml`, `DELETE /api/blueprints/{id}`, `POST /api/blueprints/compile-preview`, `GET /api/blueprints/{id}/compile/{harness}`, `POST /api/blueprints/{id}/export` *(accepts `preserve_existing_memory`; returns `installed_commands`, `preserved_memory_files`, `purged_memory_files`)* |
+| **Blueprints, Patterns, Kits & Import** | `GET /api/blueprints`, `GET /api/blueprints/patterns`, `POST /api/blueprints/from-pattern`, `GET /api/blueprints/mcp-catalog`, `GET /api/blueprints/builtin-commands`, `GET /api/blueprints/kits/installed`, `DELETE /api/blueprints/kits/installed/{harness}/{kit_id}`, `POST /api/blueprints/import-directory/preview`, `POST /api/blueprints/import-directory`, `GET /api/blueprints/{id}`, `POST /api/blueprints`, `POST /api/blueprints/inspect-skill-dir`, `POST /api/blueprints/parse-skill-upload`, `POST /api/blueprints/convert-yaml`, `DELETE /api/blueprints/{id}`, `POST /api/blueprints/compile-preview`, `GET /api/blueprints/{id}/compile/{harness}`, `POST /api/blueprints/{id}/export` *(accepts `preserve_existing_memory`; returns `installed_commands`, `preserved_memory_files`, `purged_memory_files`)*, `POST /api/blueprints/{id}/kit/preview`, `POST /api/blueprints/{id}/kit/deploy`, `POST /api/blueprints/{id}/kit/download` *(standalone Antigravity & OpenCode v1/v2 kits; `local_telemetry` default, Studio **Deploy Kit** sub-tab, CLI `syzygy-harness kit deploy|list|uninstall`)* |
 | **Benchmark Tasks** | `GET /api/tasks`, `GET /api/tasks/{id}`, `POST /api/tasks`, `DELETE /api/tasks/{id}` |
 | **Runs, Models & Telemetry** | `GET /api/runs/harnesses/status`, `GET /api/runs/harnesses/models`, `PUT /api/runs/harnesses/models`, `POST /api/runs/harnesses/models/sync`, `GET /api/runs`, `GET /api/runs/active`, `POST /api/runs/preflight`, `DELETE /api/runs/stale`, `GET /api/runs/{id}`, `POST /api/runs`, `POST /api/runs/{id}/stop`, `POST /api/runs/evaluate-directory`, `POST /api/runs/{id}/complete-interactive`, `GET /api/runs/{id}/telemetry`, `GET /api/runs/{id}/log`, `POST /api/runs/{id}/telemetry`, `GET /api/runs/{id}/stream` (SSE), `DELETE /api/runs/{id}`, `DELETE /api/runs` |
 | **Evaluation, A/B & Advisor** | `POST /api/evaluations/runs/{id}/evaluate`, `POST /api/evaluations/runs/{id}/human-grade`, `POST /api/evaluations/compare`, `GET /api/evaluations/runs/{id}/advisor`, `POST /api/evaluations/runs/{id}/advisor/apply`, `GET /api/evaluations/settings/judge`, `PUT /api/evaluations/settings/judge` |
@@ -355,9 +355,9 @@ Run via `syzygy-harness` (with `backend/.venv` activated) or `backend/.venv/Scri
 </details>
 
 <details>
-<summary><strong>5. FastMCP Server (21 Tools, 13 Presets, Cross-Platform Config &amp; 3 Demos)</strong></summary>
+<summary><strong>5. FastMCP Server (23 Tools, 13 Presets, Cross-Platform Config &amp; 3 Demos)</strong></summary>
 
-#### All 21 Exposed FastMCP Tools (`app.mcp.server`)
+#### All 23 Exposed FastMCP Tools (`app.mcp.server`)
 
 | Category | Tools |
 | :--- | :--- |
@@ -365,7 +365,7 @@ Run via `syzygy-harness` (with `backend/.venv` activated) or `backend/.venv/Scri
 | **Authoring & Import (7)** | `describe_and_build_system` *(accepts `commands_json`, skill `files`, & contradiction/command agent warnings)*, `save_blueprint`, `update_blueprint`, `delete_blueprint`, `validate_and_save_blueprint` *(warns on memory grant contradictions and unknown command `agent` / `assigned_agents`)*, `import_blueprint_from_directory`, `import_skill_directory` *(imports multi-file skill folder bundles into `SkillSpec.files`)* |
 | **MCP Scope Management (3)** | `upsert_blueprint_mcp_server`, `convert_blueprint_mcp_scope`, `remove_blueprint_mcp_server` |
 | **Memory Management (2)** | `upsert_blueprint_memory`, `remove_blueprint_memory` |
-| **Deploy & Benchmark (3)** | `compile_and_deploy_system` *(supports `skip_global_mcp_duplicates=True` and `preserve_existing_memory=True`)*, `create_benchmark_task`, `run_benchmark_task` |
+| **Deploy, Kits & Benchmark (5)** | `compile_and_deploy_system` *(supports `skip_global_mcp_duplicates=True` and `preserve_existing_memory=True`)*, `deploy_kit` *(standalone Antigravity & OpenCode v1/v2 global/package kit)*, `manage_installed_kits` *(list/uninstall global kits)*, `create_benchmark_task`, `run_benchmark_task` |
 | **Evaluate & Advise (2)** | `evaluate_workspace_deliverables`, `get_advisor_recommendations` |
 
 #### 13 Built-In MCP Catalog Presets (`backend/app/mcp/catalog.py`)

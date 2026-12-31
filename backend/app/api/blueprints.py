@@ -6,6 +6,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import Response
 from pydantic import Field
 
 from app.commands.catalog import (
@@ -15,7 +16,15 @@ from app.commands.catalog import (
     CommandTemplateVariable,
     resolve_effective_commands,
 )
-from app.compilers import compile_architecture, deploy_compiled_files
+from app.compilers import (
+    build_kit_zip_bytes,
+    compile_architecture,
+    compile_kit,
+    deploy_compiled_files,
+    install_kit,
+    list_installed_kits,
+    uninstall_kit,
+)
 from app.compilers.base import discover_and_inject_external_docs
 from app.config import ROOT_DIR, settings
 from app.db.database import save_run, utc_now_iso
@@ -53,6 +62,11 @@ from app.schemas.blueprint import (
     AgentArchitecture,
     CompilationResult,
     HarnessType,
+    InstalledKitSummary,
+    KitCompilationResult,
+    KitDeployTarget,
+    KitHarnessType,
+    KitTelemetryMode,
     validate_safe_slug_id,
 )
 from app.schemas.evaluation import RunRecordSchema
@@ -398,6 +412,35 @@ def api_delete_blueprint_category(category_name: str) -> BlueprintOrganizationRe
         raise HTTPException(status_code=404, detail=_exc_detail(exc)) from exc
 
 
+class KitRequest(SanitizedBaseModel):
+    harness: str
+    deploy_target: KitDeployTarget = "global"
+    telemetry_mode: KitTelemetryMode = "local_telemetry"
+    kit_id: Optional[str] = None
+    output_dir: Optional[str] = None
+    start_disabled: bool = False
+    preserve_existing_memory: bool = True
+    skip_global_mcp_duplicates: bool = True
+    set_default_agent: bool = False
+
+
+@router.get("/kits/installed", response_model=List[InstalledKitSummary])
+def api_list_installed_kits() -> List[InstalledKitSummary]:
+    """List globally installed Antigravity and OpenCode Syzygy Harness kits."""
+    return list_installed_kits()
+
+
+@router.delete("/kits/installed/{harness}/{kit_id}")
+def api_uninstall_installed_kit(harness: str, kit_id: str) -> Dict[str, Any]:
+    """Safely uninstall a globally installed Antigravity or OpenCode kit."""
+    try:
+        return uninstall_kit(harness=harness, kit_id=kit_id)  # type: ignore[arg-type]
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=_exc_detail(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=_exc_detail(exc)) from exc
+
+
 @router.get("/{architecture_id}", response_model=BlueprintWithYamlResponse)
 def api_get_blueprint(architecture_id: str) -> BlueprintWithYamlResponse:
     found = get_blueprint(architecture_id)
@@ -691,3 +734,84 @@ def api_export_to_directory(architecture_id: str, req: ExportToDirectoryRequest)
         "skipped_global_mcps": compilation.skipped_global_mcps,
         "notes": compilation.notes,
     }
+
+
+@router.post("/{architecture_id}/kit/preview", response_model=KitCompilationResult)
+def api_preview_kit(architecture_id: str, req: KitRequest) -> KitCompilationResult:
+    """Compile and preview a standalone deployable kit without modifying disk."""
+    found = get_blueprint(architecture_id)
+    if not found:
+        raise HTTPException(status_code=404, detail=f"Blueprint '{architecture_id}' not found")
+    bp, _, _ = found
+    try:
+        return compile_kit(
+            blueprint=bp,
+            harness=req.harness,  # type: ignore[arg-type]
+            deploy_target=req.deploy_target,
+            telemetry_mode=req.telemetry_mode,
+            kit_id=req.kit_id,
+            start_disabled=req.start_disabled,
+            preserve_existing_memory=req.preserve_existing_memory,
+            skip_global_mcp_duplicates=req.skip_global_mcp_duplicates,
+            set_default_agent=req.set_default_agent,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=_exc_detail(exc)) from exc
+
+
+@router.post("/{architecture_id}/kit/deploy")
+def api_deploy_kit(architecture_id: str, req: KitRequest) -> Dict[str, Any]:
+    """Compile and install/export a standalone Antigravity or OpenCode kit."""
+    found = get_blueprint(architecture_id)
+    if not found:
+        raise HTTPException(status_code=404, detail=f"Blueprint '{architecture_id}' not found")
+    bp, _, _ = found
+    out_path: Optional[Path] = None
+    if req.output_dir and req.output_dir.strip():
+        cand = Path(req.output_dir.strip())
+        out_path = cand.resolve() if cand.is_absolute() else (ROOT_DIR / cand).resolve()
+    try:
+        return install_kit(
+            blueprint=bp,
+            harness=req.harness,  # type: ignore[arg-type]
+            deploy_target=req.deploy_target,
+            telemetry_mode=req.telemetry_mode,
+            kit_id=req.kit_id,
+            output_dir=out_path,
+            start_disabled=req.start_disabled,
+            preserve_existing_memory=req.preserve_existing_memory,
+            skip_global_mcp_duplicates=req.skip_global_mcp_duplicates,
+            set_default_agent=req.set_default_agent,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=_exc_detail(exc)) from exc
+
+
+@router.post("/{architecture_id}/kit/download")
+def api_download_kit_zip(architecture_id: str, req: KitRequest) -> Response:
+    """Compile and stream a portable ZIP archive of the standalone kit."""
+    found = get_blueprint(architecture_id)
+    if not found:
+        raise HTTPException(status_code=404, detail=f"Blueprint '{architecture_id}' not found")
+    bp, _, _ = found
+    try:
+        compiled = compile_kit(
+            blueprint=bp,
+            harness=req.harness,  # type: ignore[arg-type]
+            deploy_target="package_zip",
+            telemetry_mode=req.telemetry_mode,
+            kit_id=req.kit_id,
+            start_disabled=req.start_disabled,
+            preserve_existing_memory=req.preserve_existing_memory,
+            skip_global_mcp_duplicates=req.skip_global_mcp_duplicates,
+            set_default_agent=req.set_default_agent,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=_exc_detail(exc)) from exc
+    zip_bytes = build_kit_zip_bytes(compiled)
+    filename = f"{compiled.kit_id}-{compiled.harness}-kit.zip"
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

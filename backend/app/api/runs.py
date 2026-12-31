@@ -235,10 +235,30 @@ async def api_evaluate_deployed_directory(req: EvaluateDirectoryRequest) -> RunR
         except Exception:
             topo_cfg = {}
 
-    inferred_arch_id = req.architecture_id or topo_cfg.get("architecture_id")
+    kit_meta: Dict[str, Any] = {}
+    if not topo_cfg:
+        kit_meta_path = locate_harness_eval_file(
+            target_path,
+            "kit_meta.json",
+            architecture_id=req.architecture_id,
+        )
+        if kit_meta_path and kit_meta_path.exists():
+            try:
+                loaded_meta = json_loads_sanitized(read_text_sanitized(kit_meta_path))
+                if isinstance(loaded_meta, dict):
+                    kit_meta = loaded_meta
+            except Exception:
+                kit_meta = {}
+
+    inferred_arch_id = req.architecture_id or topo_cfg.get("architecture_id") or kit_meta.get("architecture_id")
     state_data = load_harness_eval_state(target_path, architecture_id=inferred_arch_id)
 
-    arch_id = req.architecture_id or topo_cfg.get("architecture_id") or "technical-business-analyst"
+    arch_id = (
+        req.architecture_id
+        or topo_cfg.get("architecture_id")
+        or kit_meta.get("architecture_id")
+        or "technical-business-analyst"
+    )
     bp_tuple = get_blueprint(arch_id)
     if not bp_tuple:
         bps = list_blueprints()
@@ -249,7 +269,7 @@ async def api_evaluate_deployed_directory(req: EvaluateDirectoryRequest) -> RunR
     else:
         bp = bp_tuple[0]
 
-    harness: HarnessType = req.harness or topo_cfg.get("harness") or "opencode"
+    harness: HarnessType = req.harness or topo_cfg.get("harness") or kit_meta.get("harness") or "opencode"
 
     chosen_task_id = req.task_id
     # Auto-detect the true domain task when evaluating a deployed folder so mismatched sample tasks (e.g. bugfix-auth-token) never misfire

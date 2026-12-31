@@ -16,6 +16,11 @@ import type {
   HarnessModelsConfig,
   HarnessType,
   ImportHarnessOption,
+  InstalledKitSummary,
+  KitCompilationResult,
+  KitDeployResponse,
+  KitHarnessType,
+  KitRequestPayload,
   MCPCatalogResponse,
   PatchBlueprintMetadataRequest,
   PatternConfig,
@@ -278,6 +283,41 @@ export const api = {
     request<RunRecord>("/runs/evaluate-directory", {
       method: "POST",
       body: JSON.stringify(payload),
+    }),
+
+  previewKit: (architectureId: string, payload: KitRequestPayload) =>
+    request<KitCompilationResult>(`/blueprints/${architectureId}/kit/preview`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  deployKit: (architectureId: string, payload: KitRequestPayload) =>
+    request<KitDeployResponse>(`/blueprints/${architectureId}/kit/deploy`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  downloadKitZip: async (architectureId: string, payload: KitRequestPayload): Promise<Blob> => {
+    const res = await fetch(`${API_BASE}/blueprints/${architectureId}/kit/download`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: res.statusText }));
+      throw new Error(err.detail || `HTTP ${res.status}`);
+    }
+    return res.blob();
+  },
+  listInstalledKits: () => request<InstalledKitSummary[]>("/blueprints/kits/installed"),
+  uninstallInstalledKit: (harness: KitHarnessType, kitId: string) =>
+    request<{
+      uninstalled: boolean;
+      kit_id: string;
+      harness: KitHarnessType;
+      removed_path: string;
+      removed_files: string[];
+      removed_config_keys: string[];
+    }>(`/blueprints/kits/installed/${harness}/${encodeURIComponent(kitId)}`, {
+      method: "DELETE",
     }),
 
   listTasks: () => request<TaskSpec[]>("/tasks"),

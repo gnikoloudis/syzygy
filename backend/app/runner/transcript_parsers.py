@@ -372,7 +372,7 @@ def _candidate_harness_eval_paths(
     filename: str,
     architecture_id: Optional[str] = None,
 ) -> List[Path]:
-    """Return existing `.harness-eval/<filename>` candidates ordered by priority and plugin mtime."""
+    """Return existing `.harness-eval/<filename>` and local kit telemetry candidates ordered by priority."""
     candidates: List[Path] = [
         sandbox_dir / ".harness-eval" / filename,
         sandbox_dir / ".agents" / ".harness-eval" / filename,
@@ -395,6 +395,46 @@ def _candidate_harness_eval_paths(
 
     plugin_candidates.sort(key=_mtime, reverse=True)
     candidates.extend(plugin_candidates)
+
+    # Local kit telemetry fallback paths (strictly lower priority than .harness-eval/)
+    candidates.extend(
+        [
+            sandbox_dir / filename,
+            sandbox_dir / "telemetry" / filename,
+        ]
+    )
+    if filename == "kit_meta.json":
+        candidates.append(sandbox_dir / "runtime" / filename)
+    if architecture_id:
+        candidates.extend(
+            [
+                sandbox_dir / ".agents" / "plugins" / architecture_id / "telemetry" / filename,
+                sandbox_dir / ".opencode" / ".syzygy-kits" / architecture_id / "telemetry" / filename,
+                sandbox_dir / ".syzygy-kits" / architecture_id / "telemetry" / filename,
+            ]
+        )
+        if filename == "kit_meta.json":
+            candidates.extend(
+                [
+                    sandbox_dir / ".agents" / "plugins" / architecture_id / "runtime" / filename,
+                    sandbox_dir / ".opencode" / ".syzygy-kits" / architecture_id / filename,
+                    sandbox_dir / ".syzygy-kits" / architecture_id / filename,
+                ]
+            )
+
+    kit_glob_candidates: List[Path] = []
+    for base in (sandbox_dir / ".agents" / "plugins", sandbox_dir / ".agent" / "plugins"):
+        if base.is_dir():
+            kit_glob_candidates.extend(base.glob(f"*/telemetry/{filename}"))
+            if filename == "kit_meta.json":
+                kit_glob_candidates.extend(base.glob(f"*/runtime/{filename}"))
+    for base in (sandbox_dir / ".opencode" / ".syzygy-kits", sandbox_dir / ".syzygy-kits"):
+        if base.is_dir():
+            kit_glob_candidates.extend(base.glob(f"*/telemetry/{filename}"))
+            if filename == "kit_meta.json":
+                kit_glob_candidates.extend(base.glob(f"*/{filename}"))
+    kit_glob_candidates.sort(key=_mtime, reverse=True)
+    candidates.extend(kit_glob_candidates)
 
     existing: List[Path] = []
     seen: set[Path] = set()
@@ -424,8 +464,18 @@ def load_harness_eval_state(
     sandbox_dir: Path,
     architecture_id: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Load the richest/freshest `.harness-eval/state.json` across root and plugin-nested locations."""
-    candidates = _candidate_harness_eval_paths(sandbox_dir, "state.json", architecture_id=architecture_id)
+    """Load the richest/freshest `.harness-eval/state.json` or kit `session_state.json`."""
+    candidates: List[Path] = []
+    seen: set[Path] = set()
+    for fname in ("state.json", "session_state.json"):
+        for cand in _candidate_harness_eval_paths(sandbox_dir, fname, architecture_id=architecture_id):
+            try:
+                res = cand.resolve()
+            except Exception:
+                res = cand
+            if res not in seen:
+                seen.add(res)
+                candidates.append(cand)
     best_state: Dict[str, Any] = {}
     best_score: tuple[int, int, float, float, int] = (-1, -1, -1.0, -1.0, -999)
 

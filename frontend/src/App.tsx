@@ -14,6 +14,7 @@ import {
   Layers,
   Loader2,
   Lock,
+  Package,
   Pencil,
   Play,
   Plus,
@@ -45,6 +46,7 @@ import { BlueprintMetadataModal } from "./components/BlueprintMetadataModal";
 import { BlueprintSidebar } from "./components/BlueprintSidebar";
 import { CommandsManagerPanel } from "./components/CommandsManagerPanel";
 import { CreateAgentModal } from "./components/CreateAgentModal";
+import { DeployKitPanel } from "./components/DeployKitPanel";
 import { ImportDirectoryModal } from "./components/ImportDirectoryModal";
 import { MaxLoopsComboInput } from "./components/MaxLoopsComboInput";
 import { MemoryManagerPanel, MemoryStoreEditorCard } from "./components/MemoryManagerPanel";
@@ -189,7 +191,7 @@ export default function App() {
   const [userGuideChapter, setUserGuideChapter] = useState<UserGuideChapterId | null>(null);
   const [isApplyingPattern, setIsApplyingPattern] = useState<boolean>(false);
   const [studioRightPanel, setStudioRightPanel] = useState<StudioRightPanelId>("inspector");
-  const [compiledSubTab, setCompiledSubTab] = useState<"preview" | "deploy">("preview");
+  const [compiledSubTab, setCompiledSubTab] = useState<"preview" | "deploy" | "kit">("preview");
   const [studioRightPanelWidth, setStudioRightPanelWidth] = useState<number>(() => {
     try {
       const saved = localStorage.getItem("hf_studio_right_width");
@@ -255,7 +257,7 @@ export default function App() {
   const inlineDirtyRef = useRef<boolean>(false);
 
   const openStudioRightPanel = useCallback(
-    (panel: StudioRightPanelId, options?: { compiledTab?: "preview" | "deploy" }) => {
+    (panel: StudioRightPanelId, options?: { compiledTab?: "preview" | "deploy" | "kit" }) => {
       setStudioRightPanel(panel);
       setStudioRightPanelCollapsed(false);
       if (panel === "yaml") {
@@ -5428,38 +5430,50 @@ export default function App() {
                       </label>
                     )}
 
-                    <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-slate-950 border border-slate-800">
+                    <div className="grid grid-cols-3 gap-1.5 p-1 rounded-lg bg-slate-950 border border-slate-800">
                       <button
                         type="button"
                         onClick={() => setCompiledSubTab("preview")}
-                        className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
+                        className={`flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
                           compiledSubTab === "preview"
                             ? "bg-cyan-600/25 border border-cyan-500/70 text-cyan-100"
                             : "border border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-900/70"
                         }`}
                       >
-                        <span>Preview Files</span>
-                        <span className="text-[10px] font-mono px-1.5 rounded-full bg-slate-900 text-slate-300 border border-slate-700/70">
+                        <span>Preview</span>
+                        <span className="text-[10px] font-mono px-1 rounded-full bg-slate-900 text-slate-300 border border-slate-700/70">
                           {compiledResult?.files.length ?? 0}
                         </span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setCompiledSubTab("deploy")}
-                        className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
+                        className={`flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
                           compiledSubTab === "deploy"
                             ? "bg-emerald-600/25 border border-emerald-500/70 text-emerald-100"
                             : "border border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-900/70"
                         }`}
                       >
-                        <Rocket className="w-3.5 h-3.5 shrink-0" />
-                        <span>Deploy &amp; Evaluate</span>
+                        <Rocket className="w-3 h-3 shrink-0" />
+                        <span>Deploy</span>
                         {deploymentReceipt && (
                           <span
-                            className="w-2 h-2 rounded-full bg-emerald-400 shrink-0"
+                            className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"
                             title="Deployment receipt available"
                           />
                         )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCompiledSubTab("kit")}
+                        className={`flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
+                          compiledSubTab === "kit"
+                            ? "bg-amber-600/25 border border-amber-500/70 text-amber-100"
+                            : "border border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-900/70"
+                        }`}
+                      >
+                        <Package className="w-3 h-3 shrink-0" />
+                        <span>Deploy Kit</span>
                       </button>
                     </div>
                   </div>
@@ -5923,6 +5937,17 @@ export default function App() {
                         );
                       })()}
                     </div>
+                  )}
+
+                  {/* Sub-tab 3: Deploy Kit */}
+                  {compiledSubTab === "kit" && (
+                    <DeployKitPanel
+                      blueprint={selectedBlueprint}
+                      previewHarness={previewHarness}
+                      skipGlobalMcpDuplicates={skipGlobalMcpDuplicates}
+                      onFlushPendingSave={() => flushPendingBlueprintSave(true)}
+                      onStatus={(type, text) => notify(text, type)}
+                    />
                   )}
                 </div>
               )}

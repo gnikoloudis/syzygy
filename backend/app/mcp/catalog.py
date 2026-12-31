@@ -201,6 +201,7 @@ def _parse_mcp_servers_from_file(cfg_path: Path) -> List[MCPServerSpec]:
 
 def detect_antigravity_global_mcp_servers_with_sources(
     gemini_config_dir: Optional[Path] = None,
+    exclude_plugin_dir_name: Optional[str] = None,
 ) -> List[tuple[MCPServerSpec, str]]:
     """Detect MCP servers configured in global Antigravity config and enabled global plugins."""
     config_dir = gemini_config_dir or _default_gemini_config_dir()
@@ -239,6 +240,8 @@ def detect_antigravity_global_mcp_servers_with_sources(
         for plugin_dir in sorted(plugins_dir.iterdir(), key=lambda p: p.name):
             if not plugin_dir.is_dir():
                 continue
+            if exclude_plugin_dir_name and plugin_dir.name == exclude_plugin_dir_name:
+                continue
             enabled = True
             manifest_path = plugin_dir / "plugin.json"
             if manifest_path.is_file():
@@ -272,18 +275,29 @@ def detect_antigravity_global_mcp_servers_with_sources(
 
 def detect_antigravity_global_mcp_servers(
     gemini_config_dir: Optional[Path] = None,
+    exclude_plugin_dir_name: Optional[str] = None,
 ) -> List[MCPServerSpec]:
     """Return MCPServerSpec list detected from global Antigravity config and enabled plugins."""
-    return [spec for spec, _ in detect_antigravity_global_mcp_servers_with_sources(gemini_config_dir)]
+    return [
+        spec
+        for spec, _ in detect_antigravity_global_mcp_servers_with_sources(
+            gemini_config_dir,
+            exclude_plugin_dir_name=exclude_plugin_dir_name,
+        )
+    ]
 
 
 def get_antigravity_global_mcp_sources(
     gemini_config_dir: Optional[Path] = None,
+    exclude_plugin_dir_name: Optional[str] = None,
 ) -> Dict[str, str]:
     """Return mapping of global Antigravity MCP server ID to its source config path label."""
     return {
         spec.id: source
-        for spec, source in detect_antigravity_global_mcp_servers_with_sources(gemini_config_dir)
+        for spec, source in detect_antigravity_global_mcp_servers_with_sources(
+            gemini_config_dir,
+            exclude_plugin_dir_name=exclude_plugin_dir_name,
+        )
     }
 
 

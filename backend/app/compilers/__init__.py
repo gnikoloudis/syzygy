@@ -385,3 +385,23 @@ def deploy_compiled_files(
         "preserved_memory_files": preserved_memory_files,
         "purged_memory_files": purged_memory_files,
     }
+
+
+from app.compilers.kits import (  # noqa: E402
+    build_kit_zip_bytes,
+    compile_kit,
+    install_kit,
+    list_installed_kits,
+    uninstall_kit,
+)
+
+__all__ = [
+    "get_adapter",
+    "compile_architecture",
+    "deploy_compiled_files",
+    "compile_kit",
+    "install_kit",
+    "build_kit_zip_bytes",
+    "list_installed_kits",
+    "uninstall_kit",
+]

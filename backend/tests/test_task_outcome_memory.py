@@ -717,9 +717,9 @@ def test_mcp_registration_cli_isolation_and_example_configs(monkeypatch: pytest.
         assert isinstance(tool.description, str) and tool.description.strip()
         assert tool.input_schema.get("type") == "object"
 
-    # Repository invariant: core HarnessForge MCP server retains its exact 21 tools.
+    # Repository invariant: core HarnessForge MCP server retains its exact 23 tools.
     core_tools = asyncio.run(core_mcp_server.list_tools())
-    assert len(core_tools) == 21
+    assert len(core_tools) == 23
 
     # CLI `mcp memory-start` calls memory_mcp_server.main cleanly without changing `mcp start`.
     invoked: List[str] = []

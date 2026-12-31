@@ -1740,3 +1740,53 @@ class CompilationResult(SanitizedBaseModel):
     notes: List[str] = Field(default_factory=list)
     memory_excludes: List[str] = Field(default_factory=list)
     skipped_global_mcps: List[str] = Field(default_factory=list)
+
+
+KitHarnessType = Literal["antigravity", "opencode", "opencode_v2"]
+KitDeployTarget = Literal["global", "package_dir", "package_zip"]
+KitTelemetryMode = Literal["local_telemetry", "none", "full_harness_eval"]
+
+
+class KitCompilationResult(SanitizedBaseModel):
+    """Complete compiled output for a standalone deployable harness kit."""
+
+    kit_id: str
+    architecture_id: str
+    architecture_name: str
+    architecture_version: str
+    harness: KitHarnessType
+    deploy_target: KitDeployTarget
+    telemetry_mode: KitTelemetryMode
+    start_disabled: bool = False
+    preserve_existing_memory: bool = True
+    skip_global_mcp_duplicates: bool = True
+    set_default_agent: bool = False
+    install_root: Optional[str] = None
+    files: List[CompiledFile]
+    memory_files: List[str] = Field(default_factory=list)
+    skipped_global_mcps: List[str] = Field(default_factory=list)
+    notes: List[str] = Field(default_factory=list)
+    warnings: List[str] = Field(default_factory=list)
+    manifest: Dict[str, Any] = Field(default_factory=dict)
+    install_commands: List[str] = Field(default_factory=list)
+    launch_instructions: List[str] = Field(default_factory=list)
+
+
+class InstalledKitSummary(SanitizedBaseModel):
+    """Summary of a globally installed Syzygy Harness kit."""
+
+    kit_id: str
+    architecture_id: str
+    architecture_name: str
+    architecture_version: str
+    harness: KitHarnessType
+    telemetry_mode: KitTelemetryMode
+    install_path: str
+    enabled: bool = True
+    installed_at: Optional[str] = None
+    memory_dir: Optional[str] = None
+    telemetry_dir: Optional[str] = None
+    owned_files_count: int = 0
+    owned_config_keys: List[str] = Field(default_factory=list)
+    has_telemetry: bool = False
+    notes: List[str] = Field(default_factory=list)

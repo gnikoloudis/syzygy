@@ -884,14 +884,16 @@ def test_rest_api_preview_commit_conflicts_and_errors(client: TestClient, tmp_pa
 
 
 def test_mcp_tool_import_and_18_tools_registered(tmp_path: Path, isolated_blueprints_dir: Path):
-    """MCP import_blueprint_from_directory works in dry_run and commit modes, and FastMCP exposes all 20 tools."""
+    """MCP import_blueprint_from_directory works in dry_run and commit modes, and FastMCP exposes all 23 tools."""
     tools = asyncio.run(mcp_server.list_tools())
     tool_names = {t.name for t in tools}
-    assert len(tool_names) == 21
+    assert len(tool_names) == 23
     assert "import_blueprint_from_directory" in tool_names
     assert "import_skill_directory" in tool_names
     assert "upsert_blueprint_memory" in tool_names
     assert "remove_blueprint_memory" in tool_names
+    assert "deploy_kit" in tool_names
+    assert "manage_installed_kits" in tool_names
 
     ws = tmp_path / "mcp-import-ws"
     ws.mkdir()

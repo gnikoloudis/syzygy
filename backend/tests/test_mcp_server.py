@@ -1349,14 +1349,16 @@ subagents:
 
 
 def test_mcp_server_v2_registration_and_tool_dispatch(monkeypatch: pytest.MonkeyPatch):
-    """Verify mcp>=2.0.0 MCPServer instance, 20 registered tools, CallToolResult dispatch, and CLI start options."""
+    """Verify mcp>=2.0.0 MCPServer instance, 23 registered tools, CallToolResult dispatch, and CLI start options."""
     # a. Server instance is mcp>=2.0.0 MCPServer
     assert isinstance(mcp_server, MCPServer)
 
-    # b. All 21 tools are registered with valid schema metadata
+    # b. All 23 tools are registered with valid schema metadata
     tools = asyncio.run(mcp_server.list_tools())
-    assert len(tools) == 21
+    assert len(tools) == 23
     assert any(t.name == "import_skill_directory" for t in tools)
+    assert any(t.name == "deploy_kit" for t in tools)
+    assert any(t.name == "manage_installed_kits" for t in tools)
     for tool in tools:
         assert isinstance(tool.name, str) and tool.name.strip()
         assert isinstance(tool.description, str) and tool.description.strip()

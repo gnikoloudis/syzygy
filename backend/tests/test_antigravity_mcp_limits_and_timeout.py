@@ -515,14 +515,14 @@ def test_catalog_importer_and_mcp_server_timeout_round_trip(
     assert "timeout" not in items_by_id["no-timeout"]
 
 
-# 9. 21-tool and 13-preset invariants
+# 9. 23-tool and 13-preset invariants
 def test_repository_mcp_tool_and_preset_count_invariants():
-    """Preserve exact 13 MCP_PRESETS and 21 @mcp_server.tool() definitions."""
+    """Preserve exact 13 MCP_PRESETS and 23 @mcp_server.tool() definitions."""
     assert len(MCP_PRESETS) == 13
     assert len(get_mcp_presets()) == 13
     assert mcp_server.name == "syzygy-harness"
     tools = asyncio.run(mcp_server.list_tools())
-    assert len(tools) == 21
+    assert len(tools) == 23
     assert ANTIGRAVITY_MAX_MCP_TOOL_NAME_LEN == 64
 
 

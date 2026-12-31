@@ -1114,18 +1114,18 @@ verifiers:
       },
       {
         id: "mcp-21-tools",
-        title: "All 21 Syzygy Harness MCP Tools",
+        title: "All 23 Syzygy Harness MCP Tools",
         practicalSummary:
-          "Your AI assistant gains 21 tools grouped into Discovery, Blueprint Authoring & Directory/Skill Import, MCP Scope Management, Blueprint Memory, Deployment, Benchmarking, Evaluation, and Coaching.",
+          "Your AI assistant gains 23 tools grouped into Discovery, Blueprint Authoring & Directory/Skill Import, MCP Scope Management, Blueprint Memory, Deployment & Standalone Kits, Benchmarking, Evaluation, and Coaching.",
         practicalBullets: [
           "Discovery (4): list_mcp_catalog, list_architecture_patterns, list_blueprints_and_tasks, inspect_blueprint.",
           "Authoring, CRUD & Import (7): describe_and_build_system, save_blueprint, update_blueprint, delete_blueprint, validate_and_save_blueprint, import_blueprint_from_directory, import_skill_directory.",
           "MCP Scope Management (3): upsert_blueprint_mcp_server, convert_blueprint_mcp_scope, remove_blueprint_mcp_server.",
           "Blueprint Memory (2): upsert_blueprint_memory, remove_blueprint_memory.",
-          "Deploy, Benchmark, Evaluate & Advise (5): compile_and_deploy_system, create_benchmark_task, run_benchmark_task, evaluate_workspace_deliverables, get_advisor_recommendations.",
+          "Deploy, Kits, Benchmark, Evaluate & Advise (7): compile_and_deploy_system, deploy_kit, manage_installed_kits, create_benchmark_task, run_benchmark_task, evaluate_workspace_deliverables, get_advisor_recommendations.",
         ],
         technicalSummary:
-          "Complete reference of all 21 `@mcp_server.tool()` endpoints in `backend/app/mcp/server.py`:",
+          "Complete reference of all 23 `@mcp_server.tool()` endpoints in `backend/app/mcp/server.py`:",
         technicalBullets: [
           "1. `list_mcp_catalog(workspace_dir='')` — Lists 13 built-in presets (including `memory-obsidian-vault` & `memory-obsidian-rest`) and host-detected MCP servers (including optional top-level `timeout` in ms).",
           "2. `list_architecture_patterns()` — Returns all 7 canonical patterns, trade-offs, and default_pattern_config.",
@@ -1148,6 +1148,8 @@ verifiers:
           "19. `upsert_blueprint_memory(blueprint_id, memory_id, scope, ..., mcp_server_json='', mcp_write_scope='', ...)` — Creates or updates a shared or private memory store (including single-box inline `mcp_server_json` and folder-scoped `mcp_write_scope`) with least-privilege agent bindings.",
           "20. `remove_blueprint_memory(blueprint_id, memory_id, scope='auto', owner_agent_id='', detach_only=False)` — Removes a shared/private memory store (pruning orphaned `memory_flows`) or detaches an agent binding.",
           "21. `import_skill_directory(architecture_id, source_dir, embed_files=True, link_source_dir=False, assign_to_agents=None)` — Imports a local multi-file skill folder (`SKILL.md` + `references/`, `scripts/`, `assets/`, `resources/`) directly into a blueprint's `SkillSpec.files`.",
+          "22. `deploy_kit(architecture_id, harness, deploy_target='global', telemetry_mode='local_telemetry', ...)` — Compiles and deploys a standalone Antigravity or OpenCode (v1/v2) kit globally or as a portable directory/ZIP package (with zero `.harness-eval/` in default `local_telemetry` mode).",
+          "23. `manage_installed_kits(action='list', harness='', kit_id='')` — Lists or safely uninstalls globally installed Antigravity and OpenCode kits.",
         ],
       },
       {
@@ -1166,10 +1168,11 @@ verifiers:
           "`syzygy-harness serve [--host 127.0.0.1] [--port 8765] [--reload]` — Start FastAPI backend server.",
           "`syzygy-harness list` — Print tables of available blueprints and benchmark tasks.",
           "`syzygy-harness compile <arch_id> --harness <claude_code|antigravity|opencode|opencode_v2> [--output <dir>] [--skip-global-mcp-duplicates/--include-global-mcp-duplicates] [--preserve-existing-memory/--no-preserve-existing-memory]` — Preview or deploy compiled native files.",
+          "`syzygy-harness kit deploy <arch_id> --harness <antigravity|opencode|opencode_v2> [--target global|package_dir|package_zip] [--telemetry-mode local_telemetry|none|full_harness_eval] [--kit-id <slug>] [--output <path>] [--disabled] [--preserve-memory/--no-preserve-memory] [--set-default-agent]` / `kit list` / `kit uninstall <harness> <kit_id>` — Manage standalone deployable kits (also available in Studio under Compile -> Deploy Kit).",
           "`syzygy-harness import-dir <directory> [--harness auto|antigravity|claude_code|opencode|opencode_v2|generic] [--plugin <id>] [--id <slug>] [--name <title>] [--dry-run] [--overwrite] [--redact/--no-redact] [--link-skills/--no-link-skills]` — Reverse-compile an existing directory into a blueprint YAML.",
           "`syzygy-harness run <arch_id> <task_id> --harness <...> [--mode simulated_benchmark|headless|interactive] [--advisor/--no-advisor]` — Execute & grade in sandbox.",
           "`syzygy-harness evaluate-dir <project_dir> [--task <task_id>]` — Score a deployed folder and generate AI Advisor diagnoses.",
-          "`syzygy-harness mcp start [--transport stdio|sse|streamable-http] [--port 8766]` / `syzygy-harness mcp memory-start` (`task-outcome-mcp`) / `syzygy-harness mcp list` — Start core 21-tool FastMCP server, start standalone 3-tool TaskOutcomeMemory stdio server, or list MCP catalog.",
+          "`syzygy-harness mcp start [--transport stdio|sse|streamable-http] [--port 8766]` / `syzygy-harness mcp memory-start` (`task-outcome-mcp`) / `syzygy-harness mcp list` — Start core 23-tool FastMCP server, start standalone 3-tool TaskOutcomeMemory stdio server, or list MCP catalog.",
         ],
         codeSnippets: [
           {

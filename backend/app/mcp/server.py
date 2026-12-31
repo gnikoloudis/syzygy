@@ -3645,6 +3645,97 @@ def import_skill_directory(
     }
 
 
+@mcp_server.tool()
+def deploy_kit(
+    architecture_id: str,
+    harness: str,
+    deploy_target: str = "global",
+    telemetry_mode: str = "local_telemetry",
+    kit_id: str = "",
+    output_dir: str = "",
+    start_disabled: bool = False,
+    preserve_existing_memory: bool = True,
+    skip_global_mcp_duplicates: bool = True,
+    set_default_agent: bool = False,
+) -> Dict[str, Any]:
+    """Compile and deploy a standalone Antigravity or OpenCode (v1/v2) kit globally or as a portable package.
+
+    Args:
+        architecture_id: Saved blueprint ID to package or install.
+        harness: Target harness (`antigravity`, `opencode`, or `opencode_v2`; `claude_code` is rejected).
+        deploy_target: `global` (default), `package_dir`, or `package_zip`.
+        telemetry_mode: `local_telemetry` (default), `none`, or `full_harness_eval`.
+        kit_id: Optional custom kit slug ID (defaults to `architecture_id`).
+        output_dir: Output directory or ZIP path for `package_dir` / `package_zip`.
+        start_disabled: Emit `"disabled": true` in Antigravity `plugin.json`.
+        preserve_existing_memory: Preserve persistent memory files on reinstall (default True).
+        skip_global_mcp_duplicates: Skip MCPs already configured in global Antigravity config (default True).
+        set_default_agent: Set OpenCode v2 `default_agent` when merging global `opencode.json`.
+
+    Returns:
+        Structured install/export summary dictionary.
+    """
+    from app.compilers.kits import install_kit
+
+    _ensure_backend_ready()
+    try:
+        clean_bp_id = validate_safe_slug_id(architecture_id, "blueprint")
+    except ValueError as exc:
+        return {"status": "error", "message": str(exc)}
+    found = _storage_get_blueprint(clean_bp_id)
+    if not found:
+        return {"status": "error", "message": f"Blueprint `{clean_bp_id}` not found."}
+    bp = found[0]
+    out_path = Path(output_dir.strip()).resolve() if output_dir.strip() else None
+    try:
+        res = install_kit(
+            blueprint=bp,
+            harness=harness,  # type: ignore[arg-type]
+            deploy_target=deploy_target,  # type: ignore[arg-type]
+            telemetry_mode=telemetry_mode,  # type: ignore[arg-type]
+            kit_id=kit_id.strip() or None,
+            output_dir=out_path,
+            start_disabled=start_disabled,
+            preserve_existing_memory=preserve_existing_memory,
+            skip_global_mcp_duplicates=skip_global_mcp_duplicates,
+            set_default_agent=set_default_agent,
+        )
+        return {"status": "success", **res}
+    except Exception as exc:
+        return {"status": "error", "message": str(exc)}
+
+
+@mcp_server.tool()
+def manage_installed_kits(
+    action: str = "list",
+    harness: str = "",
+    kit_id: str = "",
+) -> Dict[str, Any]:
+    """List or safely uninstall globally installed Antigravity and OpenCode Syzygy Harness kits.
+
+    Args:
+        action: `list` (default) or `uninstall`.
+        harness: Required for `uninstall`: `antigravity`, `opencode`, or `opencode_v2`.
+        kit_id: Required for `uninstall`: installed kit slug ID.
+
+    Returns:
+        Structured dictionary with installed kits list or uninstall receipt.
+    """
+    from app.compilers.kits import list_installed_kits, uninstall_kit
+
+    act = (action or "list").strip().lower()
+    if act == "list":
+        kits = [k.model_dump(mode="json") for k in list_installed_kits()]
+        return {"status": "success", "count": len(kits), "kits": kits}
+    if act == "uninstall":
+        try:
+            res = uninstall_kit(harness=harness, kit_id=kit_id)  # type: ignore[arg-type]
+            return {"status": "success", **res}
+        except Exception as exc:
+            return {"status": "error", "message": str(exc)}
+    return {"status": "error", "message": f"Unsupported action `{action}`. Use 'list' or 'uninstall'."}
+
+
 def main() -> None:
     """CLI Entry point for the Syzygy Harness MCP server."""
     import sys

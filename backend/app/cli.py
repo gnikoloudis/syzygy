@@ -407,5 +407,110 @@ def cmd_mcp_list() -> None:
     console.print(table)
 
 
+kit_app = typer.Typer(help="Standalone deployable kit commands (Antigravity & OpenCode v1/v2)")
+app.add_typer(kit_app, name="kit")
+
+
+@kit_app.command("deploy")
+def cmd_kit_deploy(
+    architecture_id: str = typer.Argument(..., help="Blueprint ID to deploy as a kit"),
+    harness: str = typer.Option(..., "--harness", "-h", help="antigravity | opencode | opencode_v2"),
+    target: str = typer.Option("global", "--target", "-t", help="global | package_dir | package_zip"),
+    telemetry_mode: str = typer.Option(
+        "local_telemetry",
+        "--telemetry-mode",
+        help="local_telemetry | none | full_harness_eval",
+    ),
+    kit_id: str = typer.Option("", "--kit-id", help="Optional custom kit slug ID"),
+    output: str = typer.Option("", "--output", "-o", help="Output directory or zip path for package targets"),
+    disabled: bool = typer.Option(False, "--disabled", help="Start Antigravity plugin disabled"),
+    preserve_memory: bool = typer.Option(
+        True,
+        "--preserve-memory/--no-preserve-memory",
+        help="Preserve existing persistent memory files on reinstall",
+    ),
+    skip_global_mcp_duplicates: bool = typer.Option(
+        True,
+        "--skip-global-mcp-duplicates/--include-global-mcp-duplicates",
+        help="Skip global Antigravity MCP duplicates (excluding self plugin dir)",
+    ),
+    set_default_agent: bool = typer.Option(
+        False,
+        "--set-default-agent",
+        help="Set OpenCode v2 default_agent when merging global opencode.json",
+    ),
+) -> None:
+    """Compile and install/export a standalone Antigravity or OpenCode kit."""
+    from app.compilers.kits import install_kit
+
+    init_db()
+    found = get_blueprint(architecture_id)
+    if not found:
+        console.print(f"[red]Blueprint '{architecture_id}' not found.[/red]")
+        raise typer.Exit(1)
+    bp, _, _ = found
+    out_path = Path(output).resolve() if output.strip() else None
+    try:
+        res = install_kit(
+            blueprint=bp,
+            harness=harness,  # type: ignore[arg-type]
+            deploy_target=target,  # type: ignore[arg-type]
+            telemetry_mode=telemetry_mode,  # type: ignore[arg-type]
+            kit_id=kit_id.strip() or None,
+            output_dir=out_path,
+            start_disabled=disabled,
+            preserve_existing_memory=preserve_memory,
+            skip_global_mcp_duplicates=skip_global_mcp_duplicates,
+            set_default_agent=set_default_agent,
+        )
+    except ValueError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1)
+    console.print(
+        f"[bold green]Deployed kit `{res['kit_id']}` ({res['harness']}, {res['deploy_target']}, {res['telemetry_mode']})[/bold green]"
+    )
+    if res.get("install_path"):
+        console.print(f"Location: [cyan]{res['install_path']}[/cyan]")
+    console.print(f"Files: {len(res.get('files_written') or [])}")
+    for w in res.get("warnings") or []:
+        console.print(f"[yellow]{w}[/yellow]")
+
+
+@kit_app.command("list")
+def cmd_kit_list() -> None:
+    """List globally installed Antigravity and OpenCode kits."""
+    from app.compilers.kits import list_installed_kits
+
+    kits = list_installed_kits()
+    if not kits:
+        console.print("[dim]No globally installed Syzygy Harness kits found.[/dim]")
+        return
+    table = Table(title="Installed Syzygy Harness Kits")
+    table.add_column("Kit ID", style="cyan", no_wrap=True)
+    table.add_column("Harness", style="magenta")
+    table.add_column("Telemetry")
+    table.add_column("Enabled")
+    table.add_column("Path")
+    for k in kits:
+        table.add_row(k.kit_id, k.harness, k.telemetry_mode, "yes" if k.enabled else "no", k.install_path)
+    console.print(table)
+
+
+@kit_app.command("uninstall")
+def cmd_kit_uninstall(
+    harness: str = typer.Argument(..., help="antigravity | opencode | opencode_v2"),
+    kit_id: str = typer.Argument(..., help="Installed kit ID to remove"),
+) -> None:
+    """Safely uninstall a globally installed Antigravity or OpenCode kit."""
+    from app.compilers.kits import uninstall_kit
+
+    try:
+        res = uninstall_kit(harness=harness, kit_id=kit_id)  # type: ignore[arg-type]
+    except (ValueError, FileNotFoundError) as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1)
+    console.print(f"[bold green]Uninstalled kit `{res['kit_id']}` ({res['harness']})[/bold green]")
+
+
 if __name__ == "__main__":
     app()
