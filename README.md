@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/Python-%3E%3D3.10-3776ab.svg?style=flat-square&logo=python&logoColor=white" alt="Python >=3.10" />
   <img src="https://img.shields.io/badge/FastAPI-Pydantic%20v2-009688.svg?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI + Pydantic v2" />
   <img src="https://img.shields.io/badge/React%2018-React%20Flow%2012-61dafb.svg?style=flat-square&logo=react&logoColor=black" alt="React 18 + React Flow" />
-  <img src="https://img.shields.io/badge/FastMCP-21%20Tools-a855f7.svg?style=flat-square" alt="FastMCP 21 Tools" />
+  <img src="https://img.shields.io/badge/FastMCP-23%20Tools-a855f7.svg?style=flat-square" alt="FastMCP 23 Tools" />
   <a href="https://github.com/gnikoloudis/syzygy/stargazers"><img src="https://img.shields.io/github/stars/gnikoloudis/syzygy?style=flat-square&color=f59e0b" alt="GitHub Stars" /></a>
   <a href="https://github.com/gnikoloudis/syzygy/issues"><img src="https://img.shields.io/github/issues/gnikoloudis/syzygy?style=flat-square&color=ef4444" alt="GitHub Issues" /></a>
   <a href="https://github.com/gnikoloudis/syzygy/commits/main"><img src="https://img.shields.io/github/last-commit/gnikoloudis/syzygy?style=flat-square&color=6366f1" alt="Last Commit" /></a>
@@ -24,6 +24,7 @@
   <a href="#multi-harness-compilation-dual-mode-enforcement--reverse-compiler">Compilers &amp; Guardrails</a> &bull;
   <a href="#5-minute-quick-start">5-Min Quick-Start</a> &bull;
   <a href="#dual-track-external-project-workspace-deploy--evaluate">External Deploy &amp; Eval</a> &bull;
+  <a href="#deploy-designed-systems-as-portable--global-kits-antigravity--opencode-v1v2">Deploy as a Kit</a> &bull;
   <a href="#reference-catalogs">Reference Catalogs</a> &bull;
   <a href="RELEASE_NOTES.md">Release Notes</a> &bull;
   <a href="CHANGELOG.md">Changelog</a> &bull;
@@ -103,7 +104,7 @@ Syzygy Harness manages universal built-in commands and blueprint-specific custom
 
 ## Studio Visual Showcase
 
-Syzygy Harness Studio ships as a 6-tab React 18 + React Flow workspace featuring **Tab 2 (`2. Benchmark Tasks`)**, a collapsible, drag-resizable right rail (**`Inspect`** | **`Roles`**, **`Memory`**, **`Cmds`**, **`Models`** | **`YAML`**, **`Compile`** with **`Preview Files`** & **`Deploy & Evaluate`** sub-tabs, plus Antigravity's **`Skip global Antigravity MCP duplicates`** toggle), the **Pattern Gallery (`+ New`)**, **Import Folder** directory reverse-compiler, and an interactive **`? Guide`** drawer (keyboard shortcut `?`).
+Syzygy Harness Studio ships as a 6-tab React 18 + React Flow workspace featuring **Tab 2 (`2. Benchmark Tasks`)**, a collapsible, drag-resizable right rail (**`Inspect`** | **`Roles`**, **`Memory`**, **`Cmds`**, **`Models`** | **`YAML`**, **`Compile`** with **`Preview Files`**, **`Deploy & Evaluate`**, and **`Deploy Kit`** sub-tabs, plus Antigravity's **`Skip global Antigravity MCP duplicates`** toggle), the **Pattern Gallery (`+ New`)**, **Import Folder** directory reverse-compiler, and an interactive **`? Guide`** drawer (keyboard shortcut `?`).
 
 <table>
   <tr>
@@ -250,6 +251,34 @@ You can deploy any blueprint directly into an external project directory, link a
 
 ---
 
+## Deploy Designed Systems as Portable & Global Kits (Antigravity & OpenCode v1/v2)
+
+Package or install any designed blueprint as a standalone reusable **Antigravity (`antigravity`)** or **OpenCode (`opencode` v1 / `opencode_v2`)** kit via **Studio (`Tab 1 → Compile → Deploy Kit`)**, CLI (`syzygy-harness kit ...`), REST API (`/api/blueprints/{id}/kit/*`, `/api/blueprints/kits/installed`), or FastMCP (`deploy_kit`, `manage_installed_kits`). *(Claude Code uses standard workspace Deploy & Evaluate instead.)*
+
+### Delivery Targets
+- **Global / Reusable User-Level Kit (`global`)**:
+  - **Antigravity**: Installs to `~/.gemini/config/plugins/<kit_id>/` with a strict `plugin.json` manifest (`name`, `displayName`, `version`, `description`, `author`, optional `disabled: true`) and a separate `kit.json` marker. Never modifies `~/.gemini/config/config.json`; self-dedup exclusion (`exclude_plugin_dir_name=<kit_id>`) prevents reinstalls from stripping the kit's own `mcp_config.json`, and uninstall refuses to remove directories lacking `kit.json`.
+  - **OpenCode v1 & v2**: Installs into `~/.config/opencode/` with a non-destructive deep merge into `opencode.json` (creating `opencode.json.bak` on first mutation, warning on V1/V2 schema mismatches, and tracking owned files, config keys, and `previous_default_agent` in `.syzygy-kits/<kit_id>/install_manifest.json` so reinstalls sweep only stale kit files and uninstalls preserve all unrelated user config/files).
+- **Portable Shareable Package (`package_dir` / `package_zip`)**: Emits a self-contained directory or downloadable `.zip` (`<kit_id>-<harness>-kit.zip`) containing `kit.json`, `README.md`, `blueprint.yaml`, cross-platform `install.ps1` + executable `install.sh` (`0o755` preserved in ZIP), and `payload/**`. Both installers accept `-Scope`/`--scope global|workspace`, `-TargetDir`/`--target-dir`, `-Disabled`/`--disabled`, `-PreserveMemory`/`--preserve-memory` (default on), `-Force`/`--force`, `-Uninstall`/`--uninstall`, and `-DryRun`/`--dry-run`.
+
+### Telemetry & Runtime Modes
+- **`local_telemetry`** *(default — no Studio required)*: Zero `.harness-eval/`, zero HTTP callbacks, zero host `.venv` paths. Antigravity emits stdlib-only `runtime/kit_telemetry.py` (strict `{}` protojson stdout); OpenCode v1/v2 emits pure TypeScript `syzygy_kit_<slug>.ts` (zero `spawnSync`, `lastHandledStopSeq = 0` idle guard). Writes `telemetry.jsonl`, `execution.log`, `session_state.json`, and `kit_meta.json` locally for later evaluation via Studio **Evaluate Project** or `syzygy-harness evaluate-dir`.
+- **`full_harness_eval`** *(opt-in — Studio running locally)*: Full `.harness-eval/` guardrails and live Studio telemetry (plugin-scoped inside the plugin directory for global Antigravity kits so `~/.gemini/config/.harness-eval/` is never polluted; OpenCode stores eval files under `.syzygy-kits/<kit_id>/.harness-eval/`).
+- **`none`** *(opt-in)*: Pure native kit with zero hooks and zero telemetry plugins.
+
+### Quick Examples
+- **Studio UI**: `Tab 1 → Compile → Deploy Kit` *(auto-flushes pending canvas saves before preview/deploy/download and includes inline two-step uninstall confirmation)*
+- **CLI**:
+```bash
+syzygy-harness kit deploy <arch_id> --harness antigravity --target global --telemetry-mode local_telemetry
+syzygy-harness kit deploy <arch_id> --harness opencode_v2 --target package_zip --output ./my-kit.zip
+syzygy-harness kit list
+syzygy-harness kit uninstall <harness> <kit_id>
+```
+- **FastMCP**: Call `deploy_kit` to compile/install/package a kit and `manage_installed_kits` (`action="list"` or `"uninstall"`) to manage globally installed kits.
+
+---
+
 ## Reference Catalogs
 
 <details>
@@ -334,7 +363,10 @@ Run via `syzygy-harness` (with `backend/.venv` activated) or `backend/.venv/Scri
 | `syzygy-harness compile <arch_id> [--harness claude_code\|antigravity\|opencode\|opencode_v2] [--output DIR] [--skip-global-mcp-duplicates/--include-global-mcp-duplicates] [--preserve-existing-memory/--no-preserve-existing-memory]` | Compile native harness files and optionally deploy directly into `DIR` (omitting global Antigravity MCP duplicates and preserving persistent memory files by default; pass `--no-preserve-existing-memory` to purge and re-seed) |
 | `syzygy-harness import-dir <dir> [--harness auto\|antigravity\|claude_code\|opencode\|opencode_v2\|generic] [--plugin ID] [--id SLUG] [--name TITLE] [--dry-run] [--overwrite] [--redact/--no-redact] [--link-skills/--no-link-skills]` | Reverse-compile an existing directory into a validated blueprint YAML with secret redaction and portable skill embedding |
 | `syzygy-harness run <arch_id> <task_id> [--harness ...] [--mode simulated_benchmark\|headless\|interactive] [--advisor/--no-advisor]` | Execute a benchmark in an isolated Git sandbox, score across 4 layers, and print AI Advisor v2 diff summary |
-| `syzygy-harness evaluate-dir <project_dir> [--task TASK_ID]` | Evaluate a deployed project directory using `.harness-eval/` telemetry & deliverables + AI Advisor |
+| `syzygy-harness evaluate-dir <project_dir> [--task TASK_ID]` | Evaluate a deployed project directory using `.harness-eval/` telemetry (or local kit telemetry fallback: `telemetry.jsonl`, `session_state.json`, `kit_meta.json`) & deliverables + AI Advisor |
+| `syzygy-harness kit deploy <architecture_id> --harness\|-h <antigravity\|opencode\|opencode_v2> [--target\|-t global\|package_dir\|package_zip] [--telemetry-mode local_telemetry\|none\|full_harness_eval] [--kit-id SLUG] [--output\|-o PATH] [--disabled] [--preserve-memory/--no-preserve-memory] [--skip-global-mcp-duplicates/--include-global-mcp-duplicates] [--set-default-agent]` | Compile and install/export a standalone Antigravity or OpenCode (v1/v2) kit globally or as a portable directory/ZIP package (`local_telemetry` default) |
+| `syzygy-harness kit list` | List globally installed Antigravity and OpenCode Syzygy Harness kits |
+| `syzygy-harness kit uninstall <harness> <kit_id>` | Safely uninstall a globally installed Antigravity or OpenCode kit without touching unrelated user config or files |
 | `syzygy-harness mcp start [--transport stdio\|sse\|streamable-http] [--port 8766]` | Start the FastMCP server (`stdio` default, `sse`, or `streamable-http`) |
 | `syzygy-harness mcp memory-start` *(or `task-outcome-mcp`)* | Start the standalone 3-tool `TaskOutcomeMemory` stdio MCP server (`app.mcp.memory_mcp_server`) |
 | `syzygy-harness mcp list` | Display all built-in MCP presets and host-detected MCP servers |
@@ -434,7 +466,7 @@ If your CLI binaries live outside standard `PATH` locations, override them befor
 # Backend unit & integration test suite
 # (backend/pyproject.toml sets testpaths = ["tests"] and asyncio_mode = "auto";
 #  run from backend/ or pass `-c backend/pyproject.toml`. backend/tests/conftest.py
-#  automatically isolates ~/.gemini/config for deterministic host-config tests.)
+#  automatically isolates ~/.gemini/config and ~/.config/opencode for deterministic host-config tests.)
 cd backend
 pytest -v
 
@@ -477,11 +509,11 @@ npm run build
 │   ├── app/
 │   │   ├── api/            # FastAPI routers (blueprints, tasks, runs, evaluations)
 │   │   ├── commands/       # Universal built-in slash command catalog, {{var}} renderer & scope resolver
-│   │   ├── compilers/      # Claude Code, Antigravity, OpenCode v1 & v2 compilers + hook_templates.py
+│   │   ├── compilers/      # Claude Code, Antigravity, OpenCode v1 & v2 compilers, kits.py & hook_templates.py
 │   │   ├── db/             # SQLite run/telemetry DB & YAML storage
 │   │   ├── evaluator/      # 4-layer engine: deterministic, trajectory, judge, advisor + A/B matrix
 │   │   ├── importers/      # Directory-to-architecture reverse-compiler + secret redaction
-│   │   ├── mcp/            # FastMCP server (21 tools), standalone memory_mcp_server.py (3 tools) & 13-preset catalog
+│   │   ├── mcp/            # FastMCP server (23 tools), standalone memory_mcp_server.py (3 tools) & 13-preset catalog
 │   │   ├── patterns/       # 7 canonical + 6 legacy pattern registry & scaffolder
 │   │   ├── runner/         # Isolated Git sandbox runner, transcript parsers & agent_loop.py (MCP retry loop)
 │   │   ├── schemas/        # Pydantic v2 models (blueprint, task, evaluation)
